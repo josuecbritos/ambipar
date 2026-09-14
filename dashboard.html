@@ -476,11 +476,43 @@
         carton:        (f >= INICIO_KPI.carton)        ? kpiCarton(carDia[f] || []) : null
       };
 
+      // Día operativo con la línea caída: hubo enfardado (el material sale
+      // directo a clientes, no depende de la línea) pero cero paladas. La
+      // línea debió operar y no operó, así que los indicadores de línea valen
+      // 0, no "sin dato". Un feriado no entra acá: no tiene enfardado.
+      const enfD = porDia[f].enfardado;
+      const finTD = finTurnoMin(f, C);               // null si el día es 'off'
+      const sinPaladas = !porDia[f].paladas || porDia[f].paladas.paladas === 0;
+      if (finTD != null && sinPaladas && enfD && enfD.total > 0) {
+        const progD = (finTD - C.horaInicio) - C.limiteAlmuerzo;
+        if (progD > 0) {
+          if (f >= INICIO_KPI.disponibilidad) {
+            porDia[f].disponibilidad = {
+              programado: progD, detenidoMin: progD, dispMin: 0, pct: 0,
+              causas: { 'Línea sin operación': progD }
+            };
+          }
+          if (f >= INICIO_KPI.uso_faresin) {
+            porDia[f].usoFaresin = {
+              min: { alimentando: 0, lineaDet: 0, otraAct: 0, detenido: progD, almuerzo: 0 },
+              total: progD,
+              pct: { alimentando: 0, lineaDet: 0, otraAct: 0, detenido: 100 }
+            };
+          }
+          if (f >= INICIO_KPI.operacion) {
+            porDia[f].operacion = {
+              primera: '—', ultima: '—', cumplePrimera: false, cumpleUltima: 0
+            };
+          }
+        }
+      }
+
       // Criterio único: un día "corre" para cartón si hubo paladas y/o registro
       // de cartón. Si hubo operación pero cero cartón, el día vale 0 kg contra
       // su meta, en vez de quedar sin dato.
       const p = porDia[f].paladas;
-      if (!porDia[f].carton && p && p.paladas > 0 && f >= INICIO_KPI.carton) {
+      const operoDia = (p && p.paladas > 0) || (enfD && enfD.total > 0);
+      if (!porDia[f].carton && operoDia && f >= INICIO_KPI.carton) {
         porDia[f].carton = { kg: 0, recibido: 0 };
       }
 
@@ -497,7 +529,8 @@
              porMes: agregar(porDia, fechas, 'mes', C) };
   }
 
-  // Si true, las agregaciones ignoran días sin operación (sin paladas).
+  // Si true, las agregaciones ignoran los días sin operación (los que no
+  // tuvieron ni paladas ni enfardado: feriados, paros).
   // Cambiar a false para incluir todos los días del rango.
   const SOLO_DIAS_CON_DATOS = true;
 
@@ -526,7 +559,11 @@
     Object.keys(grupos).forEach(k => {
       const dias = grupos[k];
       const conPaladas = d => d.paladas && d.paladas.paladas > 0;
-      const usar = SOLO_DIAS_CON_DATOS ? dias.filter(conPaladas) : dias;
+      const conEnfardado = d => d.enfardado && d.enfardado.total > 0;
+      // Día operativo = hubo paladas o hubo enfardado. Un feriado no tiene
+      // ninguna de las dos, así que no cuenta y no arrastra meta.
+      const opero = d => conPaladas(d) || conEnfardado(d);
+      const usar = SOLO_DIAS_CON_DATOS ? dias.filter(opero) : dias;
 
       // Paladas: suma
       const paladas = sumaCampo(usar, d => d.paladas && d.paladas.paladas);
@@ -573,11 +610,11 @@
         cumpleU += Number(d.operacion.cumpleUltima) || 0;
       }});
 
-      // Cartón: criterio único de día computable → un día lun-vie "corre" si tuvo
-      // paladas y/o registro de cartón. Los kg se suman de los días con registro;
+      // Cartón: un día lun-vie "corre" si fue día operativo (paladas o enfardado)
+      // y/o tuvo registro de cartón. Los kg se suman de los días con registro;
       // nDias cuenta todos los días que corren, para que la meta del período
       // (meta_diaria × nDias) sea coherente con lo sumado.
-      const carDias = dias.filter(d => conPaladas(d) || d.carton);
+      const carDias = dias.filter(d => opero(d) || d.carton);
       let carKg = 0, carRecibido = 0, carIngreso = null;
       carDias.forEach(d => { if (d.carton) {
         carKg += d.carton.kg; carRecibido += d.carton.recibido;
