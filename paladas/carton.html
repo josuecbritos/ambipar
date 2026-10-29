@@ -231,7 +231,6 @@
     font-family: 'Roboto Mono', monospace; font-size: 13px; font-weight: 500;
     white-space: nowrap;
   }
-  .history-io .io-in  { color: var(--gray-500); }
   .history-io .io-out { color: var(--green); }
   .history-io .io-unit { font-size: 9px; color: var(--gray-500); font-weight: 600; }
   .modal-group-label {
@@ -388,12 +387,7 @@
 
   <!-- FORM -->
   <div class="form-section">
-    <div class="label">Recibido en andén</div>
-    <div id="entradaContainer">
-      <div class="skeleton skeleton-item"></div>
-    </div>
-
-    <div class="label" style="margin-top:10px;">Cartón clasificado</div>
+    <div class="label">Cartón clasificado</div>
     <div id="salidaContainer">
       <div class="skeleton skeleton-item"></div>
       <div class="skeleton skeleton-item"></div>
@@ -441,8 +435,7 @@
   const DIAS = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 
   let config = [];        // [{ tipo, kg_unit, grupo }]
-  let salida = [];        // tipos grupo "salida"
-  let entrada = [];       // tipos grupo "entrada"
+  let salida = [];        // tipos grupo "salida" (cartón clasificado)
   let registros = [];     // [{ fecha, tipo, cantidad, kg, grupo }]
   let metaDiaria = 0;
   let yaRegistradoHoy = false;
@@ -478,19 +471,17 @@
 
     config = data.config || [];
     salida = config.filter(c => c.grupo === "salida");
-    entrada = config.filter(c => c.grupo === "entrada");
     registros = data.registros || [];
     metaDiaria = Number(data.meta_diaria) || 0;
 
     // Cada paso aislado: si uno falla, los demás igual se ejecutan
-    try { renderEntrada(); } catch (e) { console.error("renderEntrada:", e); }
     try { renderSalida(); } catch (e) { console.error("renderSalida:", e); }
     try { verificarHoy(); } catch (e) { console.error("verificarHoy:", e); }
     try { renderPeriodos(); } catch (e) { console.error("renderPeriodos:", e); }
     try { renderHistorial(); } catch (e) { console.error("renderHistorial:", e); }
   }
 
-  // Genera las filas de tipo para un grupo. prefijo: "sal" o "ent".
+  // Genera las filas de tipo para un grupo. prefijo: "sal".
   function filasTipoHTML(lista, prefijo) {
     if (lista.length === 0) {
       return '<div class="empty-state">Sin formatos configurados</div>';
@@ -508,9 +499,6 @@
     `).join("");
   }
 
-  function renderEntrada() {
-    document.getElementById("entradaContainer").innerHTML = filasTipoHTML(entrada, "ent");
-  }
   function renderSalida() {
     document.getElementById("salidaContainer").innerHTML = filasTipoHTML(salida, "sal");
   }
@@ -530,7 +518,6 @@
   }
 
   function recalcular() {
-    sumarGrupo(entrada, "ent");
     const totalSalida = sumarGrupo(salida, "sal");
     // La caja destacada de arriba muestra el total de SALIDA (cartón clasificado)
     const tn = document.getElementById("totalKg");
@@ -575,7 +562,7 @@
     lunes.setDate(hoy.getDate() - dow);
     lunes.setHours(0, 0, 0, 0);
 
-    // Sumar kg de SALIDA por periodo (entrada y ancla no cuentan a la meta)
+    // Sumar kg de SALIDA por periodo (solo el cartón clasificado cuenta a la meta)
     let kgSemana = 0, kgMes = 0;
     registros.forEach(r => {
       if (r.grupo !== "salida") return;
@@ -647,12 +634,10 @@
 
     if (yaRegistradoHoy) {
       const filasHoy = registros.filter(r => normalizarFecha(r.fecha) === hoy);
-      aplicarGrupoAInputs(entrada, "ent", filasHoy, true);
       aplicarGrupoAInputs(salida, "sal", filasHoy, true);
       btnText.textContent = "Día ya registrado";
       btn.disabled = true;
     } else {
-      aplicarGrupoAInputs(entrada, "ent", [], false);
       aplicarGrupoAInputs(salida, "sal", [], false);
       btnText.textContent = "Registrar Día";
       btn.disabled = false;
@@ -674,11 +659,7 @@
 
   function registrar() {
     const filas = [];
-    // Entrada y salida: una fila por tipo con cantidad > 0
-    entrada.forEach((c, i) => {
-      const cant = Number(document.getElementById(`ent_${i}`).value) || 0;
-      if (cant > 0) filas.push({ tipo: c.tipo, cantidad: cant, kg: cant * Number(c.kg_unit), grupo: "entrada" });
-    });
+    // Cartón clasificado: una fila por tipo con cantidad > 0
     salida.forEach((c, i) => {
       const cant = Number(document.getElementById(`sal_${i}`).value) || 0;
       if (cant > 0) filas.push({ tipo: c.tipo, cantidad: cant, kg: cant * Number(c.kg_unit), grupo: "salida" });
@@ -718,10 +699,8 @@
     document.querySelector(".modal-title").textContent = "Confirmar registro";
     document.querySelector(".modal-btn-confirm").textContent = "Registrar";
 
-    const ent = resumenGrupoHTML(filas, "entrada");
     const sal = resumenGrupoHTML(filas, "salida");
     let html = "";
-    if (ent.html) html += `<div class="modal-group-label">Recibido en andén</div>${ent.html}`;
     if (sal.html) html += `<div class="modal-group-label">Cartón clasificado</div>${sal.html}`;
     if (!html) html = '<div class="modal-line"><span class="modal-line-tipo">Día sin cantidades</span></div>';
     document.getElementById("modalResumen").innerHTML = html;
@@ -826,15 +805,13 @@
   function renderHistorial() {
     const lista = document.getElementById("historyList");
 
-    const kgEntrada = {};   // kg de entrada por fecha
     const kgSalida = {};    // kg de salida por fecha
     const registrado = {};  // fechas con alguna fila (día registrado)
     registros.forEach(r => {
       const f = normalizarFecha(r.fecha);
       if (!f) return;
       registrado[f] = true;
-      if (r.grupo === "entrada") kgEntrada[f] = (kgEntrada[f] || 0) + Number(r.kg || 0);
-      else if (r.grupo === "salida") kgSalida[f] = (kgSalida[f] || 0) + Number(r.kg || 0);
+      if (r.grupo === "salida") kgSalida[f] = (kgSalida[f] || 0) + Number(r.kg || 0);
     });
 
     const hoy = hoyISO();
@@ -844,7 +821,6 @@
       .slice(0, DIAS_HISTORIAL);
 
     lista.innerHTML = fechas.map(f => {
-      const kgEnt = kgEntrada[f] || 0;
       const kgSal = kgSalida[f] || 0;
       const d = new Date(f + "T00:00:00");
       const fechaDisp = `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
@@ -862,8 +838,7 @@
         <div class="history-right">
           ${dot}
           <div class="history-io">
-            <span class="io-in">↓ ${formatNum(kgEnt)}</span>
-            <span class="io-out">↑ ${formatNum(kgSal)}</span>
+            <span class="io-out">${formatNum(kgSal)}</span>
             <span class="io-unit">kg</span>
           </div>
           ${editBtn}
@@ -898,7 +873,6 @@
     }
 
     let html = "";
-    if (entrada.length) html += `<div class="modal-group-label">Recibido en andén</div>` + filasEdit(entrada, "edE");
     if (salida.length)  html += `<div class="modal-group-label">Cartón clasificado</div>` + filasEdit(salida, "edS");
     document.getElementById("modalEditCampos").innerHTML = html;
 
@@ -909,13 +883,6 @@
   function recalcularEdit() {
     // total mostrado = salida (cartón clasificado)
     let totalSal = 0;
-    entrada.forEach((c, i) => {
-      const inp = document.getElementById(`edE_${i}`);
-      const cant = inp ? (Number(inp.value) || 0) : 0;
-      const kg = cant * Number(c.kg_unit);
-      const cell = document.getElementById(`edEkg_${i}`);
-      if (cell) { cell.textContent = formatNum(kg) + " kg"; cell.classList.toggle("zero", kg === 0); }
-    });
     salida.forEach((c, i) => {
       const inp = document.getElementById(`edS_${i}`);
       const cant = inp ? (Number(inp.value) || 0) : 0;
@@ -939,10 +906,6 @@
     const ts = new Date().toISOString();
     const filas = [];
 
-    entrada.forEach((c, i) => {
-      const cant = Number(document.getElementById(`edE_${i}`).value) || 0;
-      if (cant > 0) filas.push({ id: crypto.randomUUID(), tipo: c.tipo, cantidad: cant, kg: cant * Number(c.kg_unit), grupo: "entrada", timestamp: ts });
-    });
     salida.forEach((c, i) => {
       const cant = Number(document.getElementById(`edS_${i}`).value) || 0;
       if (cant > 0) filas.push({ id: crypto.randomUUID(), tipo: c.tipo, cantidad: cant, kg: cant * Number(c.kg_unit), grupo: "salida", timestamp: ts });
