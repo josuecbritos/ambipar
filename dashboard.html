@@ -189,7 +189,7 @@
     <div class="section">
       <div class="section-title">Detalle por semana</div>
       <table id="m_tabla" class="compacta"></table>
-      <div class="foot-note">Las semanas son lun-vie. El total del mes considera todos los días hábiles del mes.</div>
+      <div class="foot-note">Las semanas son lun-vie; en Enfardado Resimple se suma el sábado cuando hubo Resimple. La meta de cada período considera solo los días trabajados.</div>
     </div>
     <div class="charts">
       <div class="section">
@@ -346,12 +346,10 @@
       window.KPIS = calcularKPIs(window.DATA);
       console.log('KPIS calculados:', window.KPIS);
 
-      // ETAPA D — render inicial: último día con datos, en vista diaria
-      const navs = fechasNavegables();
-      if (navs.length) {
-        renderDiario(navs[navs.length - 1]);
-        mostrarVista('diario');
-      }
+      // ETAPA D — render inicial: parte en la vista semanal (la que ya muestra
+      // la página mientras carga), en la última semana con datos. Al apretar
+      // Actualizar se queda en la vista y el período donde estaba el usuario.
+      if (semanasNavegables().length) mostrarVista(NAV.vista || 'semanal');
 
     } catch (err) {
       setStatus('Error al cargar datos: ' + err.message, true);
@@ -546,13 +544,33 @@
     return lunes.toISOString().slice(0, 10);
   }
 
+  // Sábado: solo cuenta para Enfardado Resimple, y solo si hubo kg de Resimple.
+  // Devuelve la clave del período al que pertenece (semana de su lunes o mes),
+  // o null si no es sábado.
+  function claveSabado(fecha, tipo) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCDay() !== 6) return null;
+    if (tipo === 'mes') return `${y}-${String(m).padStart(2, '0')}`;
+    const lunes = new Date(dt); lunes.setUTCDate(d - 5);
+    return lunes.toISOString().slice(0, 10);
+  }
+  function sabadoConResimple(dia) {
+    return !!(dia && dia.enfardado && dia.enfardado.resimple > 0);
+  }
+
   // Agrega los días en períodos (semana/mes) usando ratio agregado.
   function agregar(porDia, fechas, tipo, C) {
     const grupos = {};
+    const sabados = {}; // sábados con Resimple por período: solo entran a enfardado
     fechas.forEach(f => {
       const k = clavePeriodo(f, tipo);
-      if (!k) return;
-      (grupos[k] = grupos[k] || []).push(porDia[f]);
+      if (k) { (grupos[k] = grupos[k] || []).push(porDia[f]); return; }
+      const ks = claveSabado(f, tipo);
+      if (ks && sabadoConResimple(porDia[f])) {
+        (sabados[ks] = sabados[ks] || []).push(porDia[f]);
+        grupos[ks] = grupos[ks] || []; // el período existe aunque solo tenga el sábado
+      }
     });
 
     const out = {};
@@ -568,9 +586,13 @@
       // Paladas: suma
       const paladas = sumaCampo(usar, d => d.paladas && d.paladas.paladas);
 
-      // Enfardado: suma por categoría
+      // Enfardado: suma por categoría. Además de los días lun-vie operativos,
+      // entran los sábados con Resimple (todo su enfardado), y cada uno suma un
+      // día de meta: nDias propio del enfardado.
+      const sabs = sabados[k] || [];
+      const diasEnf = usar.concat(sabs);
       const enf = { resimple: 0, otros: 0, rechazo: 0, total: 0, nFardos: 0, matriz: {}, n: 0 };
-      usar.forEach(d => { if (d.enfardado) {
+      diasEnf.forEach(d => { if (d.enfardado) {
         enf.resimple += d.enfardado.resimple; enf.otros += d.enfardado.otros;
         enf.rechazo += d.enfardado.rechazo; enf.total += d.enfardado.total;
         enf.nFardos += d.enfardado.nFardos || 0; enf.n++;
@@ -626,7 +648,10 @@
       out[k] = {
         clave: k, nDias: usar.length,
         paladas: paladas != null ? { paladas } : null,
-        enfardado: enf.n ? { resimple: enf.resimple, otros: enf.otros, rechazo: enf.rechazo, total: enf.total, nFardos: enf.nFardos, matriz: enf.matriz } : null,
+        // Fecha del sábado incluido (solo semanas; en meses puede haber varios)
+        sabados: sabs.map(d => d.fecha),
+        enfardado: enf.n ? { resimple: enf.resimple, otros: enf.otros, rechazo: enf.rechazo, total: enf.total, nFardos: enf.nFardos, matriz: enf.matriz,
+          nDias: usar.length + sabs.length } : null,
         usoFaresin: uf.n ? { min: uf, total: ufTot, pct: {
           alimentando: ufPct(uf.alimentando), lineaDet: ufPct(uf.lineaDet),
           otraAct: ufPct(uf.otraAct), detenido: ufPct(uf.detenido) } } : null,
@@ -638,6 +663,13 @@
       };
     });
     return out;
+  }
+
+  // Días de meta de Enfardado Resimple de un período: los suyos (incluye
+  // sábados con Resimple). Sin enfardado, los días operativos del período.
+  function diasMetaEnf(p) {
+    if (!p) return 0;
+    return p.enfardado ? p.enfardado.nDias : p.nDias;
   }
 
   function sumaCampo(dias, fn) {
@@ -1096,8 +1128,13 @@
   function semanasNavegables() {
     return Object.keys(window.KPIS.porSemana).sort();
   }
+  // Último día de la semana a mostrar: viernes, o sábado si entró uno con Resimple.
+  function finSemana(lunes) {
+    const sem = window.KPIS.porSemana[lunes];
+    return sumarDias(lunes, sem && sem.sabados && sem.sabados.length ? 5 : 4);
+  }
   function nombreSemana(lunes) {
-    const vie = sumarDias(lunes, 4);
+    const vie = finSemana(lunes);
     const [, , d1] = lunes.split('-').map(Number);
     const [, m2, d2] = vie.split('-').map(Number);
     const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -1121,7 +1158,7 @@
     // ── Tarjetas (comparación vs Sem-1) ──
     const enf = sem.enfardado, disp = sem.disponibilidad, op = sem.operacion,
           pal = sem.paladas, uf = sem.usoFaresin;
-    const metaResimpleSemT = (C.metaKg * sem.nDias) / 1000; // meta proporcional a días
+    const metaResimpleSemT = (C.metaKg * diasMetaEnf(sem)) / 1000; // meta proporcional a días
     const card = (label, valorHTML, metaTxt, deltaH, subTxt) => `
       <div class="card"><div class="card-label">${label}</div>
         <div class="card-value">${valorHTML}</div>
@@ -1130,7 +1167,7 @@
 
     const resimpleT = enf ? kg2t(enf.resimple) : null;
     const cSalida = card('Enfardado Resimple',
-      `<span class="dot ${dotClase(enf && enf.resimple, C.metaKg * sem.nDias)}"></span>${enf ? fmt1(resimpleT) : '–'}<span class="card-unit"> t</span>`,
+      `<span class="dot ${dotClase(enf && enf.resimple, C.metaKg * diasMetaEnf(sem))}"></span>${enf ? fmt1(resimpleT) : '–'}<span class="card-unit"> t</span>`,
       `Meta ${fmt0(metaResimpleSemT)} t`,
       sem1 && sem1.enfardado ? deltaHTML(enf && enf.resimple, sem1.enfardado.resimple, 'vs Sem-1') : '',
       enf ? `Otros ${fmt1(kg2t(enf.otros))} t · Rechazo ${fmt1(kg2t(enf.rechazo))} t · Total ${fmt1(kg2t(enf.total))} t` : null);
@@ -1177,9 +1214,14 @@
 
   function renderTablaSemanal(lunes, sem, sem1, sem2, sem3, mes, C) {
     const K = window.KPIS;
-    const dias = [0, 1, 2, 3, 4].map(i => sumarDias(lunes, i));
-    const diaNom = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
-    const dd = dias.map(f => K.porDia[f] || null);
+    // Columna Sáb solo si la semana tuvo sábado con Resimple. Ese sábado
+    // muestra únicamente las filas de enfardado; el resto va con "–".
+    const sab = (sem.sabados && sem.sabados[0]) || null;
+    const dias = [0, 1, 2, 3, 4].map(i => sumarDias(lunes, i)).concat(sab ? [sab] : []);
+    const diaNom = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const ddEnf = dias.map(f => K.porDia[f] || null);          // filas de enfardado
+    const dd = ddEnf.map((d, i) => i < 5 ? d : null);           // resto de filas
+    const nColsT = 2 + dias.length + 5;                         // KPI + Meta + días + 5 totales
 
     // helper celda con dot
     const cel = (txt, cls, extra = '') => `<td class="kpi-cell ${extra}"><span class="dot ${cls}"></span>${txt}</td>`;
@@ -1187,25 +1229,25 @@
 
     // filas: cada KPI
     function filaEnfardado() {
-      const cels = dd.map(d => d && d.enfardado
+      const cels = ddEnf.map(d => d && d.enfardado
         ? cel(fmt1(kg2t(d.enfardado.resimple)), dotClase(d.enfardado.resimple, C.metaKg))
         : '<td class="kpi-cell">–</td>').join('');
-      const tot = p => p && p.enfardado ? celT(fmt1(kg2t(p.enfardado.resimple)), dotClase(p.enfardado.resimple, C.metaKg * (p.nDias || 5))) : '<td class="col-total">–</td>';
-      const totMes = mes && mes.enfardado ? celT(fmt0(kg2t(mes.enfardado.resimple)), dotClase(mes.enfardado.resimple, C.metaKg * (mes.nDias || 20)), 'col-sep') : '<td class="col-total col-sep">–</td>';
+      const tot = p => p && p.enfardado ? celT(fmt1(kg2t(p.enfardado.resimple)), dotClase(p.enfardado.resimple, C.metaKg * p.enfardado.nDias)) : '<td class="col-total">–</td>';
+      const totMes = mes && mes.enfardado ? celT(fmt0(kg2t(mes.enfardado.resimple)), dotClase(mes.enfardado.resimple, C.metaKg * mes.enfardado.nDias), 'col-sep') : '<td class="col-total col-sep">–</td>';
       return `<tr><td class="kpi-name">Enfardado Resimple (t)</td><td class="kpi-meta">${fmt0(kg2t(C.metaKg))} t/día</td>${cels}${tot(sem).replace('col-total','col-total col-sep')}${tot(sem1)}${tot(sem2)}${tot(sem3)}${totMes}</tr>`;
     }
     // filas informativas (sin semáforo)
-    function filaInfo(nombre, getDia, getAgg) {
-      const cels = dd.map(d => { const v = getDia(d); return `<td class="kpi-cell">${v == null ? '–' : v}</td>`; }).join('');
+    function filaInfo(nombre, getDia, getAgg, lista) {
+      const cels = (lista || dd).map(d => { const v = getDia(d); return `<td class="kpi-cell">${v == null ? '–' : v}</td>`; }).join('');
       const tot = (p, sep) => { const v = p ? getAgg(p) : null; return `<td class="col-total ${sep||''}">${v == null ? '–' : v}</td>`; };
       return `<tr><td class="kpi-name">${nombre}</td><td class="kpi-meta">–</td>${cels}${tot(sem,'col-sep')}${tot(sem1)}${tot(sem2)}${tot(sem3)}${tot(mes,'col-sep')}</tr>`;
     }
     const filaTotalEnf = () => filaInfo('Total enfardado (t)',
       d => d && d.enfardado ? fmt1(kg2t(d.enfardado.total)) : null,
-      p => p && p.enfardado ? fmt1(kg2t(p.enfardado.total)) : null);
+      p => p && p.enfardado ? fmt1(kg2t(p.enfardado.total)) : null, ddEnf);
     const filaNFardos = () => filaInfo('N° de fardos totales',
       d => d && d.enfardado ? fmt0(d.enfardado.nFardos) : null,
-      p => p && p.enfardado ? fmt0(p.enfardado.nFardos) : null);
+      p => p && p.enfardado ? fmt0(p.enfardado.nFardos) : null, ddEnf);
     function filaPct(nombre, meta, getDia, getAgg, fmtv) {
       const cels = dd.map(d => { const v = getDia(d); return v == null ? '<td class="kpi-cell">–</td>' : cel(fmtv(v), dotClase(v, meta)); }).join('');
       const tot = (p, sep) => { const v = p ? getAgg(p) : null; return v == null ? `<td class="col-total ${sep||''}">–</td>` : celT(fmtv(v), dotClase(v, meta), sep || ''); };
@@ -1267,18 +1309,18 @@
         <th class="col-total">Sem-2</th><th class="col-total">Sem-3</th><th class="col-total col-sep">Mes</th>
       </tr></thead>
       <tbody>
-        <tr class="group-row"><td colspan="12">Salida</td></tr>
+        <tr class="group-row"><td colspan="${nColsT}">Salida</td></tr>
         ${filaEnfardado()}
         ${filaTotalEnf()}
         ${filaNFardos()}
-        <tr class="group-row"><td colspan="12">Funcionamiento de la línea</td></tr>
+        <tr class="group-row"><td colspan="${nColsT}">Funcionamiento de la línea</td></tr>
         ${filaPct('Disponibilidad', C.metaDisp, d => d && d.disponibilidad && d.disponibilidad.pct, p => p.disponibilidad && p.disponibilidad.pct, v => fmt0(v) + '%')}
         ${filaPalada('1ª palada', `≤ ${minAhhmm(C.horaInicio + C.tolPrimera)}`, d => d && d.operacion && d.operacion.primera, d => d && d.operacion ? d.operacion.cumplePrimera : null, p => p.operacion && p.operacion.cumplePrimera)}
         ${filaPalada('Última palada', `≥ fin−${fmt0(C.margenUltima)}m`, d => d && d.operacion && d.operacion.ultima, d => d && d.operacion ? d.operacion.cumpleUltima : null, p => p.operacion && p.operacion.cumpleUltima)}
-        <tr class="group-row"><td colspan="12">Entrada</td></tr>
+        <tr class="group-row"><td colspan="${nColsT}">Entrada</td></tr>
         ${filaPaladas()}
         ${filaPct('Faresín alimentando', C.metaUsoFaresin, d => d && d.usoFaresin && d.usoFaresin.pct.alimentando, p => p.usoFaresin && p.usoFaresin.pct.alimentando, v => fmt0(v) + '%')}
-        <tr class="group-row"><td colspan="12">Pre Entrada</td></tr>
+        <tr class="group-row"><td colspan="${nColsT}">Pre Entrada</td></tr>
         ${filaCartonTon()}
         ${filaIngresoNave()}
         ${filaPctCartonSep()}
@@ -1407,8 +1449,8 @@
         ${subTxt ? `<div class="card-sub">${subTxt}</div>` : ''}</div>`;
 
     const cSalida = card('Enfardado Resimple',
-      `<span class="dot ${dotClase(enf && enf.resimple, C.metaKg * mes.nDias)}"></span>${enf ? fmt0(kg2t(enf.resimple)) : '–'}<span class="card-unit"> t</span>`,
-      `Meta ${fmt0(kg2t(C.metaKg * mes.nDias))} t`,
+      `<span class="dot ${dotClase(enf && enf.resimple, C.metaKg * diasMetaEnf(mes))}"></span>${enf ? fmt0(kg2t(enf.resimple)) : '–'}<span class="card-unit"> t</span>`,
+      `Meta ${fmt0(kg2t(C.metaKg * diasMetaEnf(mes)))} t`,
       mes1 && mes1.enfardado ? deltaHTML(enf && enf.resimple, mes1.enfardado.resimple, 'vs Mes-1') : '',
       enf ? `Otros ${fmt1(kg2t(enf.otros))} t · Rechazo ${fmt1(kg2t(enf.rechazo))} t · Total ${fmt1(kg2t(enf.total))} t` : null);
 
@@ -1453,15 +1495,15 @@
     const K = window.KPIS;
     const sems = semanasDelMes(mesKey);           // lunes de cada semana del mes
     const ss = sems.map(l => K.porSemana[l]);
-    const semNom = sems.map(l => { const v = sumarDias(l, 4); return `${l.slice(8)}–${v.slice(8)}`; });
+    const semNom = sems.map(l => { const v = finSemana(l); return `${l.slice(8)}–${v.slice(8)}`; });
 
     const cel = (txt, cls) => `<td class="kpi-cell"><span class="dot ${cls}"></span>${txt}</td>`;
     const celT = (txt, cls, sep) => `<td class="col-total ${sep || ''}"><span class="dot ${cls}"></span>${txt}</td>`;
     const nCols = sems.length + 2 + 3; // KPI + Meta + semanas + Mes/Mes-1/Mes-2
 
     function filaEnfardado() {
-      const cels = ss.map(s => s && s.enfardado ? cel(fmt0(kg2t(s.enfardado.resimple)), dotClase(s.enfardado.resimple, C.metaKg * (s.nDias || 5))) : '<td class="kpi-cell">–</td>').join('');
-      const tt = (p, sep) => p && p.enfardado ? celT(fmt0(kg2t(p.enfardado.resimple)), dotClase(p.enfardado.resimple, C.metaKg * (p.nDias || 20)), sep) : `<td class="col-total ${sep||''}">–</td>`;
+      const cels = ss.map(s => s && s.enfardado ? cel(fmt0(kg2t(s.enfardado.resimple)), dotClase(s.enfardado.resimple, C.metaKg * s.enfardado.nDias)) : '<td class="kpi-cell">–</td>').join('');
+      const tt = (p, sep) => p && p.enfardado ? celT(fmt0(kg2t(p.enfardado.resimple)), dotClase(p.enfardado.resimple, C.metaKg * p.enfardado.nDias), sep) : `<td class="col-total ${sep||''}">–</td>`;
       return `<tr><td class="kpi-name">Enfardado Resimple (t)</td><td class="kpi-meta">${fmt0(kg2t(C.metaKg))} t/día</td>${cels}${tt(mes,'col-sep')}${tt(mes1)}${tt(mes2)}</tr>`;
     }
     function filaPct(nombre, meta, getS, fmtv) {
