@@ -509,7 +509,8 @@ async function cargarDatos() {
     primeraPaladaPorDia = {};
     paladas.forEach(r => {
       const fecha = new Date(r.timestamp);
-      const k = fKey(fecha);
+      const k = diaChile(r.timestamp);
+      if (!k) return;
       paladasPorDia[k] = (paladasPorDia[k] || 0) + 1;
       // Guardar el timestamp de la primera palada (más temprana) de cada día
       if (!primeraPaladaPorDia[k] || fecha < primeraPaladaPorDia[k]) {
@@ -519,7 +520,8 @@ async function cargarDatos() {
 
     fardosPorDia = {};
     fardos.forEach(r => {
-      const k   = fKey(new Date(r.timestamp));
+      const k   = diaChile(r.timestamp);
+      if (!k) return;
       const cat = categoriaFardo(r);
       if (!fardosPorDia[k]) fardosPorDia[k] = { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
       fardosPorDia[k][cat] += Number(r.peso_kg) || 0;
@@ -551,23 +553,74 @@ async function cargarDatos() {
 // ═══════════════════════════════════════════════════
 //  HELPERS
 // ═══════════════════════════════════════════════════
+// Mismo criterio que el dashboard: sin distinguir mayúsculas ni espacios.
+// Rechazo manda sobre el cliente.
 function categoriaFardo(r) {
-  if (r.material === MATERIAL_RECHAZO) return "rechazo";
-  if (r.cliente  === CLIENTE_META)     return "resimple";
+  const mat = String(r.material || "").trim().toLowerCase();
+  const cli = String(r.cliente  || "").trim().toLowerCase();
+  if (mat === MATERIAL_RECHAZO.toLowerCase()) return "rechazo";
+  if (cli === CLIENTE_META.toLowerCase())     return "resimple";
   return "otros";
 }
 function fKey(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+
+// ─── Día en hora de Chile (mismo criterio que el dashboard) ───
+// El día de cada registro y el "hoy" se fijan en America/Santiago,
+// sin depender de la zona horaria del equipo.
+const FMT_DIA_CHILE = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit"
+});
+function partesDiaChile(d) {
+  const p = {};
+  FMT_DIA_CHILE.formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return p;
+}
+// "YYYY-MM-DD" del día Chile de un timestamp. null si no es fecha válida.
+function diaChile(ts) {
+  const d = new Date(ts);
+  if (isNaN(d)) return null;
+  const p = partesDiaChile(d);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+// Hoy (día Chile) como Date local a medianoche, para recorrer el calendario.
+function hoyChile() {
+  const p = partesDiaChile(new Date());
+  return new Date(Number(p.year), Number(p.month) - 1, Number(p.day));
+}
+
+// ─── Regla común de días (igual que el dashboard) ───
+// Lun-vie: el día suma meta si se trabajó (hubo paladas o enfardado).
+//          En cartón, también si tuvo registro de cartón.
+// Sábado:  solo en enfardado, y solo si hubo kg de Resimple.
+// Domingo: nunca.
+function esSabado(d) { return d.getDay() === 6; }
+function totalFardosDia(k) {
+  const f = fardosPorDia[k];
+  return f ? f.resimple + f.otros + f.rechazo : 0;
+}
+function operoDia(k) { return (paladasPorDia[k] || 0) > 0 || totalFardosDia(k) > 0; }
+// dominio: "paladas" | "fardos" | "carton"
+function cuentaDia(d, dominio) {
+  const k = fKey(d);
+  if (esLaboral(d)) {
+    if (dominio === "carton") return operoDia(k) || !!cartonPorDia[k];
+    return operoDia(k);
+  }
+  if (esSabado(d) && dominio === "fardos") return ((fardosPorDia[k] || {}).resimple || 0) > 0;
+  return false;
+}
+// Texto del conteo de días para las tarjetas.
+function txtDias(n) { return `${n} día${n !== 1 ? "s" : ""}`; }
 // Normaliza la Fecha de cartón a "YYYY-MM-DD". La hoja ya guarda el día Chile;
-// si llegara un ISO, se toma su parte de fecha local.
+// si llegara un ISO, se toma su día Chile.
 function normFechaCarton(v) {
   if (!v) return null;
   const s = String(v).trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const d = new Date(s);
-  return isNaN(d) ? null : fKey(d);
+  return diaChile(s);
 }
 function pad(n)  { return String(n).padStart(2,"0"); }
-function esHoy(ts)     { return new Date(ts).toDateString() === new Date().toDateString(); }
+function esHoy(ts)     { return diaChile(ts) === fKey(hoyChile()); }
 function esLaboral(d)  { const g = d.getDay(); return g >= 1 && g <= 5; }
 function minutosDesde(ts) { return Math.floor((Date.now() - new Date(ts).getTime()) / 60000); }
 function formatN(n)    { return Number(n).toLocaleString("es-CL"); }
@@ -580,11 +633,6 @@ function getLunes(d) {
   const r = new Date(d), dow = r.getDay();
   r.setDate(r.getDate() + (dow === 0 ? -6 : 1 - dow));
   r.setHours(0,0,0,0); return r;
-}
-function diasLaboralesMes(y, m) {
-  let c = 0, last = new Date(y, m+1, 0).getDate();
-  for (let d = 1; d <= last; d++) if (esLaboral(new Date(y, m, d))) c++;
-  return c;
 }
 function pc(v, meta) { return meta > 0 ? Math.round(v / meta * 100) : 0; }
 
@@ -681,7 +729,7 @@ function actualizarHoy() {
   }
 
   // [1][4] KPI Ton Resimple — color según meta
-  const hoyKey = fKey(new Date());
+  const hoyKey = fKey(hoyChile());
   const dHoy   = fardosPorDia[hoyKey] || { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
   const kgRes  = dHoy.resimple;
   const resCumple = kgRes >= metaKgResimple;
@@ -819,79 +867,65 @@ function renderHistorico() {
   renderHistChart("fardos");
 }
 
-function renderResumenSemana() {
-  const ahora = new Date(), lunes = getLunes(ahora);
-  let palTotal = 0, kgTotal = 0, cartonTotal = 0, diasConData = 0, diasTranscurridos = 0;
-  let arrConData = 0, arrATiempo = 0;
-  for (let i = 0; i < 5; i++) {
-    const d = new Date(lunes); d.setDate(d.getDate() + i);
-    if (d > ahora) break;
-    diasTranscurridos++;
+// Suma un conjunto de días (Date locales a medianoche) con la regla común.
+// Cada indicador cuenta sus propios días: paladas y cartón solo lun-vie;
+// enfardado además los sábados con Resimple.
+function acumularDias(fechas) {
+  const r = { pal: 0, nPal: 0, kg: 0, nEnf: 0, car: 0, nCar: 0, arrConData: 0, arrATiempo: 0 };
+  fechas.forEach(d => {
     const k = fKey(d);
-    const pal = paladasPorDia[k] || 0;
-    const kg  = (fardosPorDia[k] || {}).resimple || 0;
-    palTotal += pal; kgTotal += kg;
-    cartonTotal += (cartonPorDia[k] || {}).kg || 0;
-    if (pal > 0 || kg > 0) diasConData++;
-    // Arranque: días con paladas, ¿la primera fue a tiempo?
-    const prim = primeraPaladaPorDia[k];
+    if (cuentaDia(d, "paladas")) { r.pal += paladasPorDia[k] || 0; r.nPal++; }
+    if (cuentaDia(d, "fardos"))  { r.kg  += (fardosPorDia[k] || {}).resimple || 0; r.nEnf++; }
+    if (cuentaDia(d, "carton"))  { r.car += (cartonPorDia[k] || {}).kg || 0; r.nCar++; }
+    // Arranque: días lun-vie con paladas, ¿la primera fue a tiempo?
+    const prim = esLaboral(d) ? primeraPaladaPorDia[k] : null;
     if (prim) {
-      arrConData++;
-      if (prim.getHours() * 60 + prim.getMinutes() <= arranqueLimiteMin) arrATiempo++;
+      r.arrConData++;
+      if (prim.getHours() * 60 + prim.getMinutes() <= arranqueLimiteMin) r.arrATiempo++;
     }
-  }
-  const dias = Math.max(diasConData, 1);
-  const metaPalP = diasTranscurridos * metaPaladas;
-  const metaKgP  = diasTranscurridos * metaKgResimple;
+  });
+  return r;
+}
 
-  document.getElementById("hSemPalTotal").textContent     = formatN(palTotal);
-  document.getElementById("hSemPalTotalMeta").textContent  = `${pc(palTotal, metaPalP)}% · ${formatN(palTotal)}/${formatN(metaPalP)} · ${diasTranscurridos}/5 días`;
-  document.getElementById("hSemKgTotal").textContent      = formatTon(kgTotal);
-  document.getElementById("hSemKgTotalMeta").textContent   = `${pc(kgTotal, metaKgP)}% · ${formatTon(kgTotal)}/${Math.round(metaKgP/1000)} · ${diasTranscurridos}/5 días`;
+// Escribe las cuatro tarjetas de un bloque (prefijo "hSem" o "hMes").
+function pintarResumen(pref, r) {
+  const metaPalP = r.nPal * metaPaladas;
+  const metaKgP  = r.nEnf * metaKgResimple;
+
+  document.getElementById(pref + "PalTotal").textContent    = formatN(r.pal);
+  document.getElementById(pref + "PalTotalMeta").textContent = r.nPal
+    ? `${pc(r.pal, metaPalP)}% · ${formatN(r.pal)}/${formatN(metaPalP)} · ${txtDias(r.nPal)}`
+    : "Sin días trabajados";
+  document.getElementById(pref + "KgTotal").textContent     = formatTon(r.kg);
+  document.getElementById(pref + "KgTotalMeta").textContent  = r.nEnf
+    ? `${pc(r.kg, metaKgP)}% · ${formatTon(r.kg)}/${Math.round(metaKgP/1000)} · ${txtDias(r.nEnf)}`
+    : "Sin días trabajados";
 
   // Arranque a tiempo: % de días con paladas cuya 1ª palada ≤ límite config
-  document.getElementById("hSemArr").textContent = arrConData ? `${pc(arrATiempo, arrConData)}%` : "—";
-  document.getElementById("hSemArrMeta").textContent = arrConData ? `${arrATiempo}/${arrConData} días ≤ ${fmtMinDia(arranqueLimiteMin)}` : "Sin paladas";
+  document.getElementById(pref + "Arr").textContent = r.arrConData ? `${pc(r.arrATiempo, r.arrConData)}%` : "—";
+  document.getElementById(pref + "ArrMeta").textContent = r.arrConData ? `${r.arrATiempo}/${r.arrConData} días ≤ ${fmtMinDia(arranqueLimiteMin)}` : "Sin paladas";
 
-  // Cartón: total ton de la semana (meta proporcional si está configurada)
-  renderCartonCard("hSemCarton", "hSemCartonMeta", cartonTotal, diasTranscurridos);
+  // Cartón: total ton (meta proporcional a sus días, si está configurada)
+  renderCartonCard(pref + "Carton", pref + "CartonMeta", r.car, r.nCar);
+}
+
+function renderResumenSemana() {
+  const hoy = hoyChile(), lunes = getLunes(hoy);
+  const fechas = [];
+  for (let i = 0; i < 6; i++) { // lun..sáb
+    const d = new Date(lunes); d.setDate(d.getDate() + i);
+    if (d > hoy) break;
+    fechas.push(d);
+  }
+  pintarResumen("hSem", acumularDias(fechas));
 }
 
 function renderResumenMes() {
-  const ahora = new Date();
-  document.getElementById("hMesTitulo").textContent = MESES_ES[ahora.getMonth()];
-  const dlm = diasLaboralesMes(ahora.getFullYear(), ahora.getMonth());
-  let palTotal = 0, kgTotal = 0, cartonTotal = 0, diasLabT = 0, diasConData = 0;
-  let arrConData = 0, arrATiempo = 0;
-  for (let d = 1; d <= ahora.getDate(); d++) {
-    const fecha = new Date(ahora.getFullYear(), ahora.getMonth(), d);
-    if (!esLaboral(fecha)) continue;
-    diasLabT++;
-    const k = fKey(fecha);
-    const pal = paladasPorDia[k] || 0;
-    const kg  = (fardosPorDia[k] || {}).resimple || 0;
-    palTotal += pal; kgTotal += kg;
-    cartonTotal += (cartonPorDia[k] || {}).kg || 0;
-    if (pal > 0 || kg > 0) diasConData++;
-    const prim = primeraPaladaPorDia[k];
-    if (prim) {
-      arrConData++;
-      if (prim.getHours() * 60 + prim.getMinutes() <= arranqueLimiteMin) arrATiempo++;
-    }
-  }
-  const dias = Math.max(diasConData, 1);
-  const metaPalP = diasLabT * metaPaladas;
-  const metaKgP  = diasLabT * metaKgResimple;
-
-  document.getElementById("hMesPalTotal").textContent     = formatN(palTotal);
-  document.getElementById("hMesPalTotalMeta").textContent  = `${pc(palTotal, metaPalP)}% · ${formatN(palTotal)}/${formatN(metaPalP)} · ${diasLabT}/${dlm} días`;
-  document.getElementById("hMesKgTotal").textContent      = formatTon(kgTotal);
-  document.getElementById("hMesKgTotalMeta").textContent   = `${pc(kgTotal, metaKgP)}% · ${formatTon(kgTotal)}/${Math.round(metaKgP/1000)} · ${diasLabT}/${dlm} días`;
-
-  document.getElementById("hMesArr").textContent = arrConData ? `${pc(arrATiempo, arrConData)}%` : "—";
-  document.getElementById("hMesArrMeta").textContent = arrConData ? `${arrATiempo}/${arrConData} días ≤ ${fmtMinDia(arranqueLimiteMin)}` : "Sin paladas";
-
-  renderCartonCard("hMesCarton", "hMesCartonMeta", cartonTotal, diasLabT);
+  const hoy = hoyChile();
+  document.getElementById("hMesTitulo").textContent = MESES_ES[hoy.getMonth()];
+  const fechas = [];
+  for (let d = 1; d <= hoy.getDate(); d++) fechas.push(new Date(hoy.getFullYear(), hoy.getMonth(), d));
+  pintarResumen("hMes", acumularDias(fechas));
 }
 
 // Llena una card de cartón del histórico. Si hay meta_diaria configurada,
@@ -899,7 +933,9 @@ function renderResumenMes() {
 function renderCartonCard(idValor, idMeta, kgTotal, nDias) {
   document.getElementById(idValor).textContent = formatTon(kgTotal);
   const metaEl = document.getElementById(idMeta);
-  if (metaCarton > 0) {
+  if (metaCarton > 0 && nDias === 0) {
+    metaEl.textContent = "Sin días trabajados";
+  } else if (metaCarton > 0) {
     const metaP = metaCarton * nDias;
     metaEl.textContent = `${pc(kgTotal, metaP)}% · ${formatTon(kgTotal)}/${Math.round(metaP/1000)} t`;
   } else {
@@ -919,15 +955,51 @@ function totalValor(v, dominio) {
   return dominio === "paladas" ? v : (v.resimple + v.otros + v.rechazo);
 }
 
+// Suma un período para un gráfico con la regla común: solo los días que
+// cuentan para ese dominio aportan valor y meta (metaDia × días).
+function acumularPeriodo(fechas, dominio, metaDia) {
+  let acum = dominio === "paladas" ? 0 : { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
+  let nDias = 0;
+  fechas.forEach(d => {
+    if (!cuentaDia(d, dominio)) return;
+    nDias++;
+    const v = valorDia(d, dominio);
+    if (dominio === "paladas") acum += v;
+    else {
+      acum.resimple += v.resimple; acum.otros += v.otros; acum.rechazo += v.rechazo;
+      acum.nResimple += (v.nResimple||0); acum.nOtros += (v.nOtros||0); acum.nRechazo += (v.nRechazo||0);
+    }
+  });
+  return { value: acum, nDias, meta: metaDia * nDias };
+}
+
+// Días que faltan del período en curso, para la meta completa: lun-vie desde
+// hoy (inclusive) que aún no cuentan como trabajados. El sábado no se planifica:
+// entra a la meta solo cuando ya se trabajó con Resimple.
+function diasPlanificados(hoy, hasta, dominio) {
+  let n = 0;
+  for (let d = new Date(hoy); d <= hasta; d.setDate(d.getDate() + 1)) {
+    if (esLaboral(d) && !cuentaDia(d, dominio)) n++;
+  }
+  return n;
+}
+
+// Día visible en los gráficos por día: lun-vie siempre; el sábado solo en
+// enfardado y solo si hubo Resimple.
+function diaVisible(d, dominio) {
+  return esLaboral(d) || (dominio === "fardos" && cuentaDia(d, "fardos"));
+}
+
 function buildBars(dominio) {
-  const ahora = new Date(), lunes = getLunes(ahora);
+  const hoy = hoyChile(), lunes = getLunes(hoy);
   const metaDia = dominio === "paladas" ? metaPaladas : metaKgResimple;
 
   if (pillActual === "semana") {
     const bars = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) { // lun..sáb
       const d = new Date(lunes); d.setDate(d.getDate() + i);
-      if (d > ahora) break;
+      if (d > hoy) break;
+      if (!diaVisible(d, dominio)) continue;
       // [5] sin distinguir "hoy" con naranja
       bars.push({ label: DIAS_CORTO[d.getDay()], value: valorDia(d, dominio), meta: metaDia });
     }
@@ -936,8 +1008,8 @@ function buildBars(dominio) {
   if (pillActual === "14dias") {
     const bars = []; let count = 0;
     for (let i = 0; count < 14 && i < 30; i++) {
-      const d = new Date(ahora); d.setDate(d.getDate() - i);
-      if (!esLaboral(d)) continue;
+      const d = new Date(hoy); d.setDate(d.getDate() - i);
+      if (!diaVisible(d, dominio)) continue;
       bars.push({ label: `${pad(d.getDate())}/${pad(d.getMonth()+1)}`, value: valorDia(d, dominio), meta: metaDia });
       count++;
     }
@@ -947,34 +1019,42 @@ function buildBars(dominio) {
     const bars = [];
     for (let w = 0; w < 8; w++) {
       const lun = new Date(lunes); lun.setDate(lun.getDate() - w*7);
-      let acum = dominio === "paladas" ? 0 : { resimple: 0, otros: 0, rechazo: 0 };
-      let tieneData = false;
-      for (let i = 0; i < 5; i++) {
+      const fechas = [];
+      for (let i = 0; i < 6; i++) { // lun..sáb
         const d = new Date(lun); d.setDate(d.getDate() + i);
-        const v = valorDia(d, dominio);
-        if (dominio === "paladas") { acum += v; if (v > 0) tieneData = true; }
-        else { acum.resimple += v.resimple; acum.otros += v.otros; acum.rechazo += v.rechazo; acum.nResimple = (acum.nResimple||0) + (v.nResimple||0); acum.nOtros = (acum.nOtros||0) + (v.nOtros||0); acum.nRechazo = (acum.nRechazo||0) + (v.nRechazo||0); if (v.resimple+v.otros+v.rechazo > 0) tieneData = true; }
+        if (d > hoy) break;
+        fechas.push(d);
       }
-      if (!tieneData && w > 0) continue;
-      bars.push({ label: `S${pad(lun.getDate())}/${pad(lun.getMonth()+1)}`, value: acum, meta: metaDia * 5 });
+      const p = acumularPeriodo(fechas, dominio, metaDia);
+      if (p.nDias === 0 && w > 0) continue;
+      const bar = { label: `S${pad(lun.getDate())}/${pad(lun.getMonth()+1)}`, value: p.value, meta: p.meta, nDias: p.nDias };
+      if (w === 0) { // semana en curso: meta de la semana completa
+        const vie = new Date(lun); vie.setDate(vie.getDate() + 4);
+        bar.nComp = p.nDias + diasPlanificados(hoy, vie, dominio);
+        bar.metaComp = metaDia * bar.nComp;
+        bar.periodo = "semana";
+      }
+      bars.push(bar);
     }
     return bars.reverse();
   }
   if (pillActual === "mensual") {
     const bars = [];
-    for (let m = 0; m <= ahora.getMonth(); m++) {
-      const ulD = m === ahora.getMonth() ? ahora.getDate() : new Date(ahora.getFullYear(), m+1, 0).getDate();
-      let acum = dominio === "paladas" ? 0 : { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
-      let tieneData = false;
-      for (let d = 1; d <= ulD; d++) {
-        const fecha = new Date(ahora.getFullYear(), m, d);
-        const v = valorDia(fecha, dominio);
-        if (dominio === "paladas") { acum += v; if (v > 0) tieneData = true; }
-        else { acum.resimple += v.resimple; acum.otros += v.otros; acum.rechazo += v.rechazo; acum.nResimple += (v.nResimple||0); acum.nOtros += (v.nOtros||0); acum.nRechazo += (v.nRechazo||0); if (v.resimple+v.otros+v.rechazo > 0) tieneData = true; }
+    for (let m = 0; m <= hoy.getMonth(); m++) {
+      const ulD = m === hoy.getMonth() ? hoy.getDate() : new Date(hoy.getFullYear(), m+1, 0).getDate();
+      const fechas = [];
+      for (let d = 1; d <= ulD; d++) fechas.push(new Date(hoy.getFullYear(), m, d));
+      const p = acumularPeriodo(fechas, dominio, metaDia);
+      const enCurso = m === hoy.getMonth();
+      if (p.nDias === 0 && !enCurso) continue;
+      const bar = { label: MESES_ES[m].slice(0,3), value: p.value, meta: p.meta, nDias: p.nDias };
+      if (enCurso) { // mes en curso: meta del mes completo
+        const finMes = new Date(hoy.getFullYear(), m + 1, 0);
+        bar.nComp = p.nDias + diasPlanificados(hoy, finMes, dominio);
+        bar.metaComp = metaDia * bar.nComp;
+        bar.periodo = "mes";
       }
-      if (!tieneData) continue;
-      const dlm = diasLaboralesMes(ahora.getFullYear(), m);
-      bars.push({ label: MESES_ES[m].slice(0,3), value: acum, meta: metaDia * dlm });
+      bars.push(bar);
     }
     return bars;
   }
@@ -991,10 +1071,16 @@ function renderHistChart(dominio) {
     return;
   }
 
+  // Sem. actual y 14 días: meta diaria, una sola línea para todo el gráfico.
+  // Semanal y Mensual: la meta depende de los días trabajados de cada período,
+  // así que no hay línea; la meta se ve al tocar la barra (ventanita).
+  const metaUnif   = (pillActual === "semana" || pillActual === "14dias") ? bars[0].meta : null;
+  const metaPorBar = pillActual === "semanal" || pillActual === "mensual";
   const totales = bars.map(b => totalValor(b.value, dominio));
-  const metas   = bars.map(b => b.meta);
-  const scale   = Math.max(...totales, ...metas, 1) * 1.1;
-  const metaUnif = pillActual !== "mensual" ? bars[0].meta : null;
+  const scale   = Math.max(...totales, metaUnif || 0, 1) * 1.1;
+  const dataMeta = b => !metaPorBar ? "" :
+    `data-meta="${b.meta}" data-ndias="${b.nDias || 0}"` +
+    (b.periodo ? ` data-metacomp="${b.metaComp}" data-ncomp="${b.nComp}" data-periodo="${b.periodo}"` : "");
 
   let html = '<div class="chart-baseline"></div>';
   if (metaUnif != null) {
@@ -1007,7 +1093,8 @@ function renderHistChart(dominio) {
       const v = b.value, h = (v/scale)*100;
       // [5] verde si sobre meta, gris si bajo (sin naranja)
       const cls = v >= b.meta ? "over" : "under";
-      return `<div class="bar-col">
+      return `<div class="bar-col" data-tipo="paladas" data-hora="${b.label}" data-val="${v}" ${dataMeta(b)}
+          ontouchstart="showTooltip(event,this)" onclick="showTooltip(event,this)">
         <div class="bar-count">${v > 0 ? v : ''}</div>
         <div class="bar ${cls}" style="height:${Math.max(h, v>0?3:0)}%"></div>
         <div class="bar-label">${b.label}</div>
@@ -1021,7 +1108,7 @@ function renderHistChart(dominio) {
       const nRes = b.value.nResimple || 0, nOts = b.value.nOtros || 0, nRec = b.value.nRechazo || 0;
       return `<div class="stacked-col"
           data-hora="${b.label}" data-res="${b.value.resimple}" data-otros="${b.value.otros}" data-rec="${b.value.rechazo}"
-          data-nres="${nRes}" data-notros="${nOts}" data-nrec="${nRec}"
+          data-nres="${nRes}" data-notros="${nOts}" data-nrec="${nRec}" ${dataMeta(b)}
           ontouchstart="showTooltip(event,this)" onclick="showTooltip(event,this)">
         <div class="stacked-total">${tot > 0 ? formatTon(tot) : ''}</div>
         <div class="stacked-bar" style="height:${barH}%">
@@ -1078,14 +1165,49 @@ function showTooltip(e, el) {
   const esHora = !isNaN(Number(h));
   const titulo = esHora ? `${pad(Number(h))}:00 — ${pad(Number(h)+1)}:00` : h;
 
-  tt.innerHTML = `
-    <div class="chart-tooltip-title">${titulo}</div>
-    ${fila("resimple", "Resimple", res, nRes)}
-    ${fila("otros",    "Otros",    ots, nOts)}
-    ${fila("rechazo",  "Rechazo",  rec, nRec)}
-    ${total > 0 ? `<div style="border-top:1px solid rgba(255,255,255,0.15);margin-top:4px;padding-top:4px;font-size:10px;display:flex;justify-content:space-between;">
-      <span>Total</span><strong>${fT(total)} · ${fF(nRes + nOts + nRec)}</strong></div>` : ''}
-  `;
+  // Fila al pie de la ventanita (separada por una línea fina, salvo sinLinea)
+  const pie = (label, valor, sinLinea) => `<div style="${sinLinea ? '' : 'border-top:1px solid rgba(255,255,255,0.15);margin-top:4px;'}padding-top:4px;font-size:10px;display:flex;justify-content:space-between;">
+      <span>${label}</span><strong style="padding-left:8px;">${valor}</strong></div>`;
+
+  // Semanal y Mensual: meta del período según sus días trabajados.
+  // En toneladas la meta es solo de Resimple.
+  const tieneMeta = el.dataset.meta !== undefined;
+  const meta  = Number(el.dataset.meta) || 0;
+  const nDias = Number(el.dataset.ndias) || 0;
+  const esPal = el.dataset.tipo === "paladas";
+  const filaMeta = () => {
+    if (!tieneMeta) return "";
+    if (nDias === 0 && !el.dataset.periodo) return pie("Meta", "sin días trabajados");
+    const real = esPal ? Number(el.dataset.val) : res;
+    const fM = m => esPal ? formatN(m) : `${Math.round(m/1000)} t`;
+    const base = esPal ? "Meta" : "Meta Resimple";
+    const periodo = el.dataset.periodo; // solo en el período en curso
+    if (!periodo) return pie(base, `${fM(meta)} · ${txtDias(nDias)} · ${pc(real, meta)}%`);
+    const metaComp = Number(el.dataset.metacomp) || 0;
+    const nComp    = Number(el.dataset.ncomp) || 0;
+    const aFecha = nDias === 0 ? "sin días trabajados" : `${fM(meta)} · ${txtDias(nDias)} · ${pc(real, meta)}%`;
+    return pie(`${base} a la fecha`, aFecha) +
+           pie(periodo === "semana" ? `${base} semana completa` : `${base} mes completo`,
+               `${fM(metaComp)} · ${txtDias(nComp)}`, true);
+  };
+
+  if (esPal) {
+    tt.innerHTML = `
+      <div class="chart-tooltip-title">${titulo}</div>
+      <div class="chart-tooltip-row"><span>Paladas:</span>
+        <strong style="margin-left:auto;padding-left:8px;">${formatN(Number(el.dataset.val))}</strong></div>
+      ${filaMeta()}
+    `;
+  } else {
+    tt.innerHTML = `
+      <div class="chart-tooltip-title">${titulo}</div>
+      ${fila("resimple", "Resimple", res, nRes)}
+      ${fila("otros",    "Otros",    ots, nOts)}
+      ${fila("rechazo",  "Rechazo",  rec, nRec)}
+      ${total > 0 ? pie("Total", `${fT(total)} · ${fF(nRes + nOts + nRec)}`) : ''}
+      ${filaMeta()}
+    `;
+  }
 
   // Posicionar cerca del toque pero dentro de la pantalla
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
