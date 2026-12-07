@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Jefe de Planta — Ambipar</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green:        #00873D;
+    --green-dark:   #006830;
+    --green-light:  #e8f5ee;
+    --green-mid:    #b8dfc8;
+    --white:        #ffffff;
+    --gray-50:      #f4f5f4;
+    --gray-100:     #eaecea;
+    --gray-300:     #c8cdc8;
+    --gray-500:     #7a877a;
+    --gray-800:     #1e271e;
+    --yellow:       #f5a623;
+    --yellow-light: #fff8ee;
+    --orange:       #e07a30;
+    --red:          #c0392b;
+    --red-light:    #fdf0ee;
+    --blue:         #2b6cb0;
+    --blue-light:   #ebf4ff;
+    --shadow:       0 4px 24px rgba(0,87,40,0.13);
+    --radius:       16px;
+    --radius-sm:    8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; height: 100dvh; }
+
+  body {
+    font-family: 'Montserrat', sans-serif;
+    background: var(--gray-50);
+    display: flex; flex-direction: column; align-items: center; overflow: hidden;
+  }
+
+  /* ── TOPBAR ── */
+  .topbar {
+    width: 100%; background: #BDFE00; padding: 10px 16px;
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  }
+  .topbar-logo  { height: 28px; }
+  .topbar-sep   { width: 1px; height: 20px; background: rgba(0,0,0,0.25); }
+  .topbar-title { font-size: 11px; font-weight: 700; color: #1e271e; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.3; }
+
+  /* ── CARD ── */
+  .card {
+    background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow);
+    width: calc(100% - 32px); max-width: 460px; margin: 12px 0; padding: 14px 18px;
+    display: flex; flex-direction: column; flex: 1; overflow: hidden;
+  }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex; gap: 0; flex-shrink: 0;
+    background: var(--gray-50); border-radius: var(--radius-sm); padding: 3px; margin-bottom: 10px;
+  }
+  .tab-btn {
+    flex: 1; padding: 8px 0; border: none; outline: none; background: none;
+    border-radius: 6px; cursor: pointer;
+    font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 700;
+    color: var(--gray-500); letter-spacing: 0.04em; transition: all 0.2s;
+  }
+  .tab-btn.active { background: var(--white); color: var(--green); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+
+  .tab-content { display: none; flex-direction: column; flex: 1; overflow-y: auto; overflow-x: hidden; }
+  .tab-content.active { display: flex; }
+  .tab-content::-webkit-scrollbar { display: none; }
+  .tab-content { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .label { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray-500); margin-bottom: 4px; }
+
+  /* ── ALERTA ── */
+  .alert-box {
+    border-radius: var(--radius-sm); padding: 10px 14px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 600; flex-shrink: 0; transition: background 0.4s, color 0.4s;
+  }
+  .alert-box.green  { background: var(--green-light); color: var(--green-dark); }
+  .alert-box.yellow { background: var(--yellow-light); color: #7a4f00; }
+  .alert-box.red    { background: var(--red-light); color: var(--red); }
+  .alert-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; animation: pulse 2s infinite; }
+  .green  .alert-dot { background: var(--green); }
+  .yellow .alert-dot { background: var(--yellow); }
+  .red    .alert-dot { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+
+  /* ── KPIs ── */
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex-shrink: 0; margin-top: 10px; align-items: stretch; }
+
+  /* [6] ambos cuadros misma altura, contenido centrado */
+  .stat-box {
+    background: var(--gray-50); border-radius: var(--radius-sm);
+    padding: 10px 12px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+
+  .stat-value {
+    font-family: 'Roboto Mono', monospace;
+    font-size: clamp(28px, 6vw, 40px); font-weight: 500;
+    line-height: 1; margin-top: 4px;
+    /* color se aplica por JS según meta */
+  }
+  .stat-value.on-meta  { color: var(--green); }
+  .stat-value.off-meta { color: var(--red); }
+
+  .meta-text { font-size: 10px; font-weight: 700; margin-top: 3px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .meta-text.on-meta  { color: var(--green); }
+  .meta-text.off-meta { color: var(--red); }
+
+  /* sub-stats: sin borde, sin margin, compacto */
+  .stat-substats { margin-top: 2px; padding-top: 0; display: flex; flex-direction: column; gap: 0; width: 100%; }
+  .stat-substats-line { font-size: 8px; font-weight: 700; line-height: 1.4; text-align: center; }
+  /* TODO el texto de fardos hereda el color de meta */
+  .stat-substats-line.meta-color.on-meta  { color: var(--green); }
+  .stat-substats-line.meta-color.off-meta { color: var(--red); }
+  .tag-otros { color: var(--orange); font-weight: 700; }
+
+  /* stat-box más compacto */
+  .stat-box { background: var(--gray-50); border-radius: var(--radius-sm); padding: 7px 10px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .stat-value { font-family: 'Roboto Mono', monospace; font-size: clamp(26px, 5.5vw, 36px); font-weight: 500; line-height: 1; margin-top: 2px; }
+  .stat-value.on-meta  { color: var(--green); }
+  .stat-value.off-meta { color: var(--red); }
+  .meta-text { font-size: 10px; font-weight: 700; margin-top: 2px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .meta-text.on-meta  { color: var(--green); }
+  .meta-text.off-meta { color: var(--red); }
+
+  /* ── CHART PALADAS ── */
+  .chart-section { flex: 0 0 auto; display: flex; flex-direction: column; margin-top: 12px; }
+  .chart-wrap {
+    height: 110px; display: flex; align-items: flex-end; gap: 4px;
+    padding-bottom: 20px; position: relative;
+  }
+  .chart-baseline { position: absolute; bottom: 20px; left: 0; right: 0; height: 1px; background: var(--gray-100); }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; position: relative; }
+  .bar { width: 100%; border-radius: 4px 4px 0 0; transition: height 0.4s ease; }
+  /* [2] colores pastel originales */
+  .bar.over    { background: var(--green-mid); }
+  .bar.under   { background: #e07a5f; }
+  .bar-count   { font-size: 9px; font-weight: 700; color: var(--gray-500); margin-bottom: 2px; }
+  .bar-label   { position: absolute; bottom: -18px; font-size: 8px; font-weight: 600; color: var(--gray-500); white-space: nowrap; }
+
+  /* ── CHART FARDOS (stacked) ── */
+  .stacked-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; position: relative; }
+  .stacked-bar { width: 100%; flex-shrink: 0; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .stacked-seg { width: 100%; }
+  .stacked-total { font-size: 9px; font-weight: 700; color: var(--gray-500); margin-bottom: 2px; line-height: 1; }
+  .stacked-seg.resimple { background: var(--green-mid); }
+  .stacked-seg.otros    { background: #f5c48a; }
+  .stacked-seg.rechazo  { background: #e07a5f; }
+  .stacked-resimple-label { display: none; }
+
+  /* Tooltip al tocar barra de fardos */
+  .chart-tooltip {
+    position: fixed; z-index: 100;
+    background: var(--gray-800); color: var(--white);
+    border-radius: 8px; padding: 8px 12px;
+    font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 600;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.25); pointer-events: none;
+    opacity: 0; transition: opacity 0.15s; min-width: 130px;
+  }
+  .chart-tooltip.visible { opacity: 1; }
+  .chart-tooltip-row { display: flex; align-items: center; gap: 6px; line-height: 1.8; }
+  .chart-tooltip-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .chart-tooltip-dot.resimple { background: var(--green-mid); }
+  .chart-tooltip-dot.otros    { background: #f5c48a; }
+  .chart-tooltip-dot.rechazo  { background: #e07a5f; }
+  .chart-tooltip-title { font-size: 10px; font-weight: 700; color: var(--gray-300); margin-bottom: 2px; letter-spacing: 0.04em; }
+
+  /* ── LEYENDA ── */
+  .legend { display: flex; gap: 12px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 700; color: var(--gray-500); letter-spacing: 0.04em; text-transform: uppercase; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+  .legend-dot.resimple { background: var(--green-mid); }
+  .legend-dot.otros    { background: #f5c48a; }
+  .legend-dot.rechazo  { background: #e07a5f; }
+
+  /* ── HISTORIAL con pill ── */
+  /* [8] pill para cambiar entre paladas/fardos */
+  .history-section { flex: 0 0 auto; margin-top: 12px; }
+  .hist-pills {
+    display: flex; gap: 0; margin-bottom: 8px;
+    background: var(--gray-50); border-radius: 6px; padding: 2px;
+  }
+  .hist-pill-btn {
+    flex: 1; padding: 6px 0; border: none; outline: none; background: none;
+    border-radius: 5px; cursor: pointer;
+    font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 700;
+    color: var(--gray-500); transition: all 0.2s;
+  }
+  .hist-pill-btn.active { background: var(--white); color: var(--green); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+  .history-list { display: flex; flex-direction: column; gap: 5px; max-height: 200px; overflow-y: auto; }
+  .history-item {
+    display: flex; align-items: flex-start;
+    background: var(--gray-50); border-radius: var(--radius-sm);
+    border-left: 3px solid var(--green); padding: 6px 8px;
+    animation: slideIn 0.2s ease;
+  }
+  .history-item.fardo-otros    { border-left-color: var(--orange); }
+  .history-item.fardo-rechazo  { border-left-color: var(--red); }
+  .history-item.fardo-resimple { border-left-color: var(--green); }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)} }
+  .history-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .history-time { font-family: 'Roboto Mono', monospace; font-size: 11px; color: var(--gray-800); font-weight: 500; }
+  .history-op   { font-size: 9px; font-weight: 600; color: var(--green); text-transform: uppercase; letter-spacing: 0.05em; }
+  .history-fardo-line { font-size: 9px; font-weight: 600; color: var(--gray-800); line-height: 1.4; word-break: break-word; }
+
+  .empty-state { text-align: center; color: var(--gray-500); font-size: 11px; font-weight: 600; padding: 10px 0; }
+
+  /* ── HISTÓRICO ── */
+  .hist-block { border-radius: var(--radius-sm); padding: 8px; margin-bottom: 8px; flex-shrink: 0; }
+  .hist-block.semana { background: var(--green-light); }
+  .hist-block.mes    { background: var(--blue-light); }
+  .hist-block-title { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 5px; }
+  .hist-block.semana .hist-block-title { color: var(--green-dark); }
+  .hist-block.mes    .hist-block-title { color: var(--blue); }
+
+  .hist-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .hist-card { background: var(--white); border-radius: 6px; padding: 8px 6px; text-align: center; }
+  .hist-card-label { font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray-500); margin-bottom: 2px; }
+  .hist-card-value { font-family: 'Roboto Mono', monospace; font-size: 18px; font-weight: 500; line-height: 1.2; }
+  .hist-block.semana .hist-card-value { color: var(--green); }
+  .hist-block.mes    .hist-card-value { color: var(--blue); }
+  .hist-card-meta { font-size: 8px; font-weight: 600; color: var(--gray-500); margin-top: 2px; line-height: 1.2; }
+
+  /* Pills rango histórico */
+  .pills {
+    display: flex; gap: 0; flex-shrink: 0; margin-bottom: 8px;
+    background: var(--gray-50); border-radius: 6px; padding: 2px;
+  }
+  .pill-btn {
+    flex: 1; padding: 6px 2px; border: none; outline: none; background: none;
+    border-radius: 5px; cursor: pointer;
+    font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 700;
+    color: var(--gray-500); letter-spacing: 0.02em; transition: all 0.2s; white-space: nowrap;
+  }
+  .pill-btn.active { background: var(--white); color: var(--green); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+  .hist-domain { margin-top: 10px; }
+  .hist-domain-title { font-size: 11px; font-weight: 700; color: var(--gray-800); letter-spacing: 0.04em; margin-bottom: 6px; }
+
+  .hist-chart-wrap {
+    height: 130px; display: flex; align-items: flex-end; gap: 3px;
+    padding-bottom: 20px; position: relative;
+  }
+  .meta-line {
+    position: absolute; left: 0; right: 0;
+    border-top: 2px dashed var(--green); opacity: 0.7; pointer-events: none; z-index: 10;
+  }
+  .meta-line-label { position: absolute; right: 2px; top: -12px; font-size: 7px; font-weight: 700; color: var(--green); }
+
+  /* ── SKELETON ── */
+  .skeleton {
+    background: linear-gradient(90deg, var(--gray-100) 25%, var(--gray-50) 50%, var(--gray-100) 75%);
+    background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: 6px;
+  }
+  .skeleton-stat  { height: 40px; margin-top: 4px; width: 80%; }
+  .skeleton-alert { height: 36px; display: inline-block; width: 180px; }
+  .skeleton-item  { height: 44px; border-radius: var(--radius-sm); }
+  @keyframes shimmer { 0%{background-position:200% 0}100%{background-position:-200% 0} }
+
+  /* ── STATUS ── */
+  .status-wrap { flex: 0 0 auto; margin-top: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .status-bar  { font-size: 10px; font-weight: 600; color: var(--gray-500); }
+  .status-bar.error { color: var(--red); }
+  .btn-refresh { background: none; border: none; padding: 4px; cursor: pointer; color: var(--gray-500); display: flex; align-items: center; transition: color 0.15s; }
+  .btn-refresh:active { color: var(--green); }
+  .btn-refresh.spinning svg { animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <img class="topbar-logo" src="https://raw.githubusercontent.com/josuecbritos/ambipar/main/paladas/ambipar-logo.png" alt="Ambipar">
+  <div class="topbar-sep"></div>
+  <div class="topbar-title">Vista Jefe de Planta<br>Clasificación Giri</div>
+</div>
+
+<div class="card">
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('hoy')">Hoy</button>
+    <button class="tab-btn"        onclick="switchTab('historico')">Histórico</button>
+  </div>
+
+  <!-- ══════════════ TAB HOY ══════════════ -->
+  <div class="tab-content active" id="tabHoy">
+
+    <!-- Alerta paladas -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+      <div class="label" style="margin-bottom:0;">Última palada</div>
+      <button class="btn-refresh" id="btnRefresh" onclick="refrescar()">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.49 9A9 9 0 0 0 5.64 5.64L4 4m16 16l-1.64-1.64A9 9 0 0 1 3.51 15"/>
+        </svg>
+      </button>
+    </div>
+    <div class="alert-box green" id="alertBox">
+      <div class="alert-dot"></div>
+      <span id="alertText"><span class="skeleton skeleton-alert"></span></span>
+    </div>
+
+    <!-- KPIs -->
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="label">Paladas</div>
+        <div class="stat-value off-meta" id="statPaladas"><div class="skeleton skeleton-stat"></div></div>
+        <div class="meta-text off-meta" id="metaPaladas"></div>
+        <div class="stat-substats">
+          <div class="stat-substats-line" id="statArranqueLine" style="color:var(--gray-500);">Arranque —</div>
+        </div>
+      </div>
+      <div class="stat-box">
+        <div class="label" style="font-size:8.5px;white-space:nowrap;">Ton Enfardadas Resimple</div>
+        <div class="stat-value off-meta" id="statTonResimple"><div class="skeleton skeleton-stat"></div></div>
+        <div class="meta-text off-meta" id="metaTonResimple"></div>
+        <div class="stat-substats">
+          <div class="stat-substats-line meta-color off-meta" id="statFardosLine">— fardos</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gráfico paladas por hora -->
+    <div class="chart-section">
+      <div class="label">Paladas por hora</div>
+      <div class="chart-wrap" id="chartPaladas"><div class="chart-baseline"></div></div>
+    </div>
+
+    <!-- Gráfico ton enfardadas por hora -->
+    <div class="chart-section">
+      <div class="label">Ton enfardadas por hora</div>
+      <div class="chart-wrap" id="chartFardos" style="padding-top:14px;"><div class="chart-baseline"></div></div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot resimple"></div>Resimple</div>
+        <div class="legend-item"><div class="legend-dot otros"></div>Otros</div>
+        <div class="legend-item"><div class="legend-dot rechazo"></div>Rechazo</div>
+      </div>
+    </div>
+
+    <!-- Historial con pill -->
+    <div class="history-section">
+      <div class="hist-pills">
+        <button class="hist-pill-btn active" data-hpill="paladas" onclick="switchHistPill('paladas')">Paladas</button>
+        <button class="hist-pill-btn"        data-hpill="fardos"  onclick="switchHistPill('fardos')">Fardos</button>
+      </div>
+      <div class="history-list" id="histLista">
+        <div class="skeleton skeleton-item"></div>
+        <div class="skeleton skeleton-item"></div>
+        <div class="skeleton skeleton-item"></div>
+      </div>
+    </div>
+
+  </div><!-- /tabHoy -->
+
+  <!-- ══════════════ TAB HISTÓRICO ══════════════ -->
+  <div class="tab-content" id="tabHistorico">
+
+    <!-- Semana actual -->
+    <div class="hist-block semana">
+      <div class="hist-block-title">Semana actual</div>
+      <div class="hist-cards">
+        <div class="hist-card">
+          <div class="hist-card-label">Total paladas</div>
+          <div class="hist-card-value" id="hSemPalTotal">—</div>
+          <div class="hist-card-meta"  id="hSemPalTotalMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Total ton Resimple</div>
+          <div class="hist-card-value" id="hSemKgTotal">—</div>
+          <div class="hist-card-meta"  id="hSemKgTotalMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Arranque a tiempo</div>
+          <div class="hist-card-value" id="hSemArr">—</div>
+          <div class="hist-card-meta"  id="hSemArrMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Total ton Cartón</div>
+          <div class="hist-card-value" id="hSemCarton">—</div>
+          <div class="hist-card-meta"  id="hSemCartonMeta"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mes actual -->
+    <div class="hist-block mes">
+      <div class="hist-block-title" id="hMesTitulo">Mes actual</div>
+      <div class="hist-cards">
+        <div class="hist-card">
+          <div class="hist-card-label">Total paladas</div>
+          <div class="hist-card-value" id="hMesPalTotal">—</div>
+          <div class="hist-card-meta"  id="hMesPalTotalMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Total ton Resimple</div>
+          <div class="hist-card-value" id="hMesKgTotal">—</div>
+          <div class="hist-card-meta"  id="hMesKgTotalMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Arranque a tiempo</div>
+          <div class="hist-card-value" id="hMesArr">—</div>
+          <div class="hist-card-meta"  id="hMesArrMeta"></div>
+        </div>
+        <div class="hist-card">
+          <div class="hist-card-label">Total ton Cartón</div>
+          <div class="hist-card-value" id="hMesCarton">—</div>
+          <div class="hist-card-meta"  id="hMesCartonMeta"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pills rango -->
+    <div class="pills">
+      <button class="pill-btn active" data-pill="semana"  onclick="switchPill('semana')">Sem. actual</button>
+      <button class="pill-btn"        data-pill="14dias"  onclick="switchPill('14dias')">14 días</button>
+      <button class="pill-btn"        data-pill="semanal" onclick="switchPill('semanal')">Semanal</button>
+      <button class="pill-btn"        data-pill="mensual" onclick="switchPill('mensual')">Mensual</button>
+    </div>
+
+    <!-- Gráfico paladas histórico -->
+    <div class="hist-domain">
+      <div class="hist-domain-title">Paladas</div>
+      <div class="hist-chart-wrap" id="histChartPaladas"><div class="chart-baseline"></div></div>
+    </div>
+
+    <!-- Gráfico ton enfardadas histórico -->
+    <div class="hist-domain">
+      <div class="hist-domain-title">Ton enfardadas</div>
+      <div class="hist-chart-wrap" id="histChartFardos"><div class="chart-baseline"></div></div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot resimple"></div>Resimple</div>
+        <div class="legend-item"><div class="legend-dot otros"></div>Otros</div>
+        <div class="legend-item"><div class="legend-dot rechazo"></div>Rechazo</div>
+      </div>
+    </div>
+
+  </div><!-- /tabHistorico -->
+
+  <div class="status-wrap">
+    <div class="status-bar" id="statusBar"></div>
+    <div style="font-size:9px;color:var(--gray-300);font-weight:600;" id="statusTime"></div>
+  </div>
+
+</div><!-- /card -->
+
+<div class="chart-tooltip" id="chartTooltip"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════
+const API_URL = "https://script.google.com/macros/s/AKfycbzeINx5XBwmffj3GFkdO_mwG9BxoMKpd-XbYsuf1KLsd6lq0oDquiRKU495eK0oXWHDsA/exec";
+const TOKEN   = "paladas2026";
+const CLIENTE_META     = "Resimple";
+const MATERIAL_RECHAZO = "Rechazo";
+// Arranque a tiempo: 1ª palada del día hasta hora_inicio_turno
+// + tolerancia 5 min, igual criterio que el dashboard). Verde si cumple.
+// Arranque a tiempo: 1ª palada del día hasta hora_inicio_turno + margen_tolerancia
+// (ambos desde ConfigDetenciones, vía la API). Se recalcula al cargar datos.
+// Fallback 09:30 sin tolerancia hasta que llegue la config.
+let arranqueLimiteMin = 9 * 60 + 30;
+
+const MESES_ES   = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const DIAS_CORTO = ["Do","Lu","Ma","Mi","Ju","Vi","Sá"];
+
+// ─── Estado ───
+let paladas = [], fardos = [], carton = [];
+let metaPaladas = 125, metaKgResimple = 16000, metaCarton = 0;
+let paladasPorDia = {}, fardosPorDia = {}, cartonPorDia = {}, primeraPaladaPorDia = {};
+let tabActual   = "hoy";
+let pillActual  = "semana";
+let histPillActual = "paladas"; // [8] pill historial hoy
+let palHoyCache = [], farHoyCache = [];
+
+cargarDatos();
+setInterval(cargarDatos, 30000);
+
+// ═══════════════════════════════════════════════════
+//  API
+// ═══════════════════════════════════════════════════
+async function cargarDatos() {
+  try {
+    const res  = await fetch(`${API_URL}?token=${TOKEN}`, { redirect: "follow" });
+    const data = await res.json();
+    if (data.error) { setStatus("Error: " + data.error); return; }
+
+    paladas        = (data.paladas || []).filter(r => !r.tipo || r.tipo === "palada");
+    fardos         = data.fardos  || [];
+    carton         = data.carton  || [];
+    metaPaladas    = Number(data.meta_paladas)     || 125;
+    metaKgResimple = Number(data.meta_kg_resimple) || 16000;
+    metaCarton     = Number(data.meta_carton)      || 0;
+
+    // Límite de arranque = hora_inicio_turno + margen_tolerancia (en minutos).
+    const hhmm = String(data.hora_inicio_turno || "09:30").match(/^(\d{1,2}):(\d{2})/);
+    if (hhmm) {
+      const base = Number(hhmm[1]) * 60 + Number(hhmm[2]);
+      arranqueLimiteMin = base + (Number(data.margen_tolerancia) || 0);
+    }
+
+    paladasPorDia = {};
+    primeraPaladaPorDia = {};
+    paladas.forEach(r => {
+      const fecha = new Date(r.timestamp);
+      const k = diaChile(r.timestamp);
+      if (!k) return;
+      paladasPorDia[k] = (paladasPorDia[k] || 0) + 1;
+      // Guardar el timestamp de la primera palada (más temprana) de cada día
+      if (!primeraPaladaPorDia[k] || fecha < primeraPaladaPorDia[k]) {
+        primeraPaladaPorDia[k] = fecha;
+      }
+    });
+
+    fardosPorDia = {};
+    fardos.forEach(r => {
+      const k   = diaChile(r.timestamp);
+      if (!k) return;
+      const cat = categoriaFardo(r);
+      if (!fardosPorDia[k]) fardosPorDia[k] = { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
+      fardosPorDia[k][cat] += Number(r.peso_kg) || 0;
+      if (cat === "resimple") fardosPorDia[k].nResimple++;
+      else if (cat === "otros") fardosPorDia[k].nOtros++;
+      else if (cat === "rechazo") fardosPorDia[k].nRechazo++;
+    });
+
+    // Cartón: registro diario. La columna "Fecha" ya viene como día-Chile
+    // ("YYYY-MM-DD"); clave directa. Solo el grupo "salida" (cartón separado)
+    // suma kg; la entrada (material recibido en andén) no cuenta para jefe.
+    cartonPorDia = {};
+    carton.forEach(r => {
+      const k = normFechaCarton(r.Fecha);
+      if (!k) return;
+      const grupo = String(r.Grupo || "").trim().toLowerCase();
+      if (!cartonPorDia[k]) cartonPorDia[k] = { kg: 0 };
+      if (grupo === "salida") cartonPorDia[k].kg += Number(r.Kg) || 0;
+    });
+
+    actualizarHoy();
+    if (tabActual === "historico") renderHistorico();
+    setStatus("", true);
+  } catch (e) {
+    setStatus("Sin conexión");
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════
+// Mismo criterio que el dashboard: sin distinguir mayúsculas ni espacios.
+// Rechazo manda sobre el cliente.
+function categoriaFardo(r) {
+  const mat = String(r.material || "").trim().toLowerCase();
+  const cli = String(r.cliente  || "").trim().toLowerCase();
+  if (mat === MATERIAL_RECHAZO.toLowerCase()) return "rechazo";
+  if (cli === CLIENTE_META.toLowerCase())     return "resimple";
+  return "otros";
+}
+function fKey(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+
+// ─── Día en hora de Chile (mismo criterio que el dashboard) ───
+// El día de cada registro y el "hoy" se fijan en America/Santiago,
+// sin depender de la zona horaria del equipo.
+const FMT_DIA_CHILE = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit"
+});
+function partesDiaChile(d) {
+  const p = {};
+  FMT_DIA_CHILE.formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return p;
+}
+// "YYYY-MM-DD" del día Chile de un timestamp. null si no es fecha válida.
+function diaChile(ts) {
+  const d = new Date(ts);
+  if (isNaN(d)) return null;
+  const p = partesDiaChile(d);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+// Hoy (día Chile) como Date local a medianoche, para recorrer el calendario.
+function hoyChile() {
+  const p = partesDiaChile(new Date());
+  return new Date(Number(p.year), Number(p.month) - 1, Number(p.day));
+}
+
+// ─── Regla común de días (igual que el dashboard) ───
+// Lun-vie: el día suma meta si se trabajó (hubo paladas o enfardado).
+//          En cartón, también si tuvo registro de cartón.
+// Sábado:  solo en enfardado, y solo si hubo kg de Resimple.
+// Domingo: nunca.
+function esSabado(d) { return d.getDay() === 6; }
+function totalFardosDia(k) {
+  const f = fardosPorDia[k];
+  return f ? f.resimple + f.otros + f.rechazo : 0;
+}
+function operoDia(k) { return (paladasPorDia[k] || 0) > 0 || totalFardosDia(k) > 0; }
+// dominio: "paladas" | "fardos" | "carton"
+function cuentaDia(d, dominio) {
+  const k = fKey(d);
+  if (esLaboral(d)) {
+    if (dominio === "carton") return operoDia(k) || !!cartonPorDia[k];
+    return operoDia(k);
+  }
+  if (esSabado(d) && dominio === "fardos") return ((fardosPorDia[k] || {}).resimple || 0) > 0;
+  return false;
+}
+// Texto del conteo de días para las tarjetas.
+function txtDias(n) { return `${n} día${n !== 1 ? "s" : ""}`; }
+// Normaliza la Fecha de cartón a "YYYY-MM-DD". La hoja ya guarda el día Chile;
+// si llegara un ISO, se toma su día Chile.
+function normFechaCarton(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return diaChile(s);
+}
+function pad(n)  { return String(n).padStart(2,"0"); }
+function esHoy(ts)     { return diaChile(ts) === fKey(hoyChile()); }
+function esLaboral(d)  { const g = d.getDay(); return g >= 1 && g <= 5; }
+function minutosDesde(ts) { return Math.floor((Date.now() - new Date(ts).getTime()) / 60000); }
+function formatN(n)    { return Number(n).toLocaleString("es-CL"); }
+// [1] Conversión kg → ton con 2 decimales
+function formatTon(kg) { return (kg / 1000).toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtHora(ts)   { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+// Formatea minutos-desde-medianoche a "H:mm" (ej. 570 → "9:30"). Para etiquetas.
+function fmtMinDia(min) { return `${Math.floor(min/60)}:${pad(min%60)}`; }
+function getLunes(d) {
+  const r = new Date(d), dow = r.getDay();
+  r.setDate(r.getDate() + (dow === 0 ? -6 : 1 - dow));
+  r.setHours(0,0,0,0); return r;
+}
+function pc(v, meta) { return meta > 0 ? Math.round(v / meta * 100) : 0; }
+
+// ─── Aplica color verde/rojo según si cumple meta ───
+function setMetaColor(elValue, elMeta, elResimpleCount, cumple) {
+  const cls = cumple ? "on-meta" : "off-meta";
+  [elValue, elMeta].forEach(el => {
+    if (!el) return;
+    el.classList.remove("on-meta","off-meta");
+    el.classList.add(cls);
+  });
+  if (elResimpleCount) {
+    elResimpleCount.classList.remove("on-meta","off-meta");
+    elResimpleCount.classList.add(cls);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  TAB / PILL SWITCH
+// ═══════════════════════════════════════════════════
+function switchTab(tab) {
+  tabActual = tab;
+  document.querySelectorAll(".tab-btn").forEach((b,i) =>
+    b.classList.toggle("active", (i===0 && tab==="hoy") || (i===1 && tab==="historico")));
+  document.getElementById("tabHoy").classList.toggle("active", tab === "hoy");
+  document.getElementById("tabHistorico").classList.toggle("active", tab === "historico");
+  if (tab === "historico") renderHistorico();
+}
+function switchPill(pill) {
+  pillActual = pill;
+  document.querySelectorAll(".pill-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.pill === pill));
+  renderHistChart("paladas");
+  renderHistChart("fardos");
+}
+// [8] pill del historial de hoy
+function switchHistPill(pill) {
+  histPillActual = pill;
+  document.querySelectorAll(".hist-pill-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.hpill === pill));
+  renderHistorialActivo();
+}
+function renderHistorialActivo() {
+  if (histPillActual === "paladas") renderHistPaladas(palHoyCache);
+  else renderHistFardos(farHoyCache);
+}
+
+// ═══════════════════════════════════════════════════
+//  TAB HOY
+// ═══════════════════════════════════════════════════
+function actualizarHoy() {
+  palHoyCache = paladas.filter(r => esHoy(r.timestamp)).sort((a,b) => new Date(a.timestamp)-new Date(b.timestamp));
+  farHoyCache = fardos.filter(r  => esHoy(r.timestamp)).sort((a,b) => new Date(a.timestamp)-new Date(b.timestamp));
+
+  // Alerta paladas
+  const ab = document.getElementById("alertBox"), at = document.getElementById("alertText");
+  if (palHoyCache.length === 0) {
+    ab.className = "alert-box green"; at.textContent = "Sin paladas hoy";
+  } else {
+    const u = palHoyCache[palHoyCache.length-1], m = minutosDesde(u.timestamp);
+    let cls, txt;
+    if (m < 10)      { cls = "green";  txt = `Hace ${m} min — ${u.operador}`; }
+    else if (m < 20) { cls = "yellow"; txt = `Sin actividad hace ${m} min`; }
+    else {
+      cls = "red";
+      const h = Math.floor(m/60), r = m%60;
+      txt = h > 0 ? `Sin actividad hace ${h}h ${r}min` : `Sin actividad hace ${m} min`;
+    }
+    ab.className = `alert-box ${cls}`; at.textContent = txt;
+  }
+
+  // [4] KPI Paladas — color según meta
+  const nPal = palHoyCache.length;
+  const palCumple = nPal >= metaPaladas;
+  document.getElementById("statPaladas").textContent = nPal;
+  document.getElementById("metaPaladas").textContent = `${((nPal/metaPaladas)*100).toFixed(1)}% — Meta: ${metaPaladas}`;
+  setMetaColor(
+    document.getElementById("statPaladas"),
+    document.getElementById("metaPaladas"),
+    null, palCumple
+  );
+
+  // Arranque — hora de la 1ª palada del día + cumplimiento (verde si ≤ límite config)
+  const arrEl = document.getElementById("statArranqueLine");
+  if (palHoyCache.length === 0) {
+    arrEl.textContent = "Arranque —";
+    arrEl.style.color = "var(--gray-500)";
+  } else {
+    const prim = new Date(palHoyCache[0].timestamp);
+    const minDia = prim.getHours() * 60 + prim.getMinutes();
+    const aTiempo = minDia <= arranqueLimiteMin;
+    arrEl.textContent = `Arranque ${fmtHora(palHoyCache[0].timestamp)} ${aTiempo ? "✓" : "✗"}`;
+    arrEl.style.color = aTiempo ? "var(--green)" : "var(--red)";
+  }
+
+  // [1][4] KPI Ton Resimple — color según meta
+  const hoyKey = fKey(hoyChile());
+  const dHoy   = fardosPorDia[hoyKey] || { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
+  const kgRes  = dHoy.resimple;
+  const resCumple = kgRes >= metaKgResimple;
+
+  document.getElementById("statTonResimple").textContent = formatTon(kgRes);
+  document.getElementById("metaTonResimple").textContent = `${((kgRes/metaKgResimple)*100).toFixed(1)}% — Meta: ${Math.round(metaKgResimple/1000)}`;
+  // [3] mismo color para el contador de fardos
+  document.getElementById("statFardosLine").textContent = `${dHoy.nResimple} fardos`;
+  const lineEl = document.getElementById("statFardosLine");
+  lineEl.classList.remove("on-meta","off-meta");
+  lineEl.classList.add(resCumple ? "on-meta" : "off-meta");
+  setMetaColor(
+    document.getElementById("statTonResimple"),
+    document.getElementById("metaTonResimple"),
+    null,
+    resCumple
+  );
+
+  renderChartPaladas(palHoyCache);
+  renderChartFardos(farHoyCache);
+  renderHistorialActivo();
+}
+
+// ── Calcula el rango de horas compartido entre ambos gráficos ──
+function rangoHorasHoy(palHoy, farHoy) {
+  const ahora = new Date(), hA = ahora.getHours();
+  let hI = 9;
+  const todos = [...palHoy, ...farHoy];
+  if (todos.length > 0) {
+    const hMin = Math.min(...todos.map(r => new Date(r.timestamp).getHours()));
+    if (hMin < hI) hI = hMin;
+  }
+  const hrs = []; for (let h = hI; h <= hA; h++) hrs.push(h);
+  return hrs;
+}
+
+// ── Gráfico paladas (horas alineadas con fardos) ──
+function renderChartPaladas(palHoy) {
+  const w = document.getElementById("chartPaladas");
+  const hrs = rangoHorasHoy(palHoy, farHoyCache);
+  if (!hrs.length) { w.innerHTML = '<div class="chart-baseline"></div>'; return; }
+  const conteo = {}; hrs.forEach(h => conteo[h] = 0);
+  palHoy.forEach(r => { const h = new Date(r.timestamp).getHours(); if (conteo[h]!==undefined) conteo[h]++; });
+  const mx = Math.max(...hrs.map(h => conteo[h]), 1);
+  w.innerHTML = '<div class="chart-baseline"></div>' + hrs.map(h => {
+    const v = conteo[h], p = (v/mx)*100;
+    const cls = v > 0 ? "over" : "under";
+    return `<div class="bar-col">
+      <div class="bar-count">${v||''}</div>
+      <div class="bar ${cls}" style="height:${v>0?Math.max(p,4):0}%"></div>
+      <div class="bar-label">${pad(h)}h</div>
+    </div>`;
+  }).join("");
+}
+
+// ── Gráfico fardos (horas alineadas, tooltip al tocar) ──
+function renderChartFardos(farHoy) {
+  const w = document.getElementById("chartFardos");
+  const hrs = rangoHorasHoy(palHoyCache, farHoy);
+  if (!hrs.length) { w.innerHTML = '<div class="chart-baseline"></div>'; return; }
+
+  const conteo = {};
+  hrs.forEach(h => conteo[h] = { resimple: 0, otros: 0, rechazo: 0, nRes: 0, nOtros: 0, nRec: 0 });
+  farHoy.forEach(r => {
+    const h = new Date(r.timestamp).getHours();
+    if (conteo[h] !== undefined) {
+      const cat = categoriaFardo(r);
+      conteo[h][cat] += Number(r.peso_kg) || 0;
+      if (cat === "resimple") conteo[h].nRes++;
+      else if (cat === "otros") conteo[h].nOtros++;
+      else if (cat === "rechazo") conteo[h].nRec++;
+    }
+  });
+
+  const totales = hrs.map(h => conteo[h].resimple + conteo[h].otros + conteo[h].rechazo);
+  const mx = Math.max(...totales, 1);
+
+  w.innerHTML = '<div class="chart-baseline"></div>' + hrs.map((h, i) => {
+    const c = conteo[h], total = totales[i];
+    const barH = Math.max((total/mx)*100, total>0?4:0);
+    const seg = (kg) => total > 0 ? (kg/total)*100 : 0;
+    return `<div class="stacked-col"
+        data-hora="${h}" data-res="${c.resimple}" data-otros="${c.otros}" data-rec="${c.rechazo}"
+        data-nres="${c.nRes}" data-notros="${c.nOtros}" data-nrec="${c.nRec}"
+        ontouchstart="showTooltip(event,this)" onclick="showTooltip(event,this)">
+      <div class="stacked-total">${total > 0 ? formatTon(total) : ''}</div>
+      <div class="stacked-bar" style="height:${barH}%">
+        <div class="stacked-seg resimple" style="height:${seg(c.resimple)}%"></div>
+        <div class="stacked-seg otros"    style="height:${seg(c.otros)}%"></div>
+        <div class="stacked-seg rechazo"  style="height:${seg(c.rechazo)}%"></div>
+      </div>
+      <div class="bar-label">${pad(h)}h</div>
+    </div>`;
+  }).join("");
+}
+
+// ── [8] Historial con pill ──
+function renderHistPaladas(hoy) {
+  const el = document.getElementById("histLista");
+  const items = hoy.slice().reverse();
+  if (!items.length) { el.innerHTML = '<div class="empty-state">Sin paladas hoy</div>'; return; }
+  el.innerHTML = items.map(r => `
+    <div class="history-item">
+      <div class="history-info">
+        <span class="history-time">${fmtHora(r.timestamp)}</span>
+        <span class="history-op">${r.operador || ''}</span>
+      </div>
+    </div>`).join("");
+}
+function renderHistFardos(hoy) {
+  const el = document.getElementById("histLista");
+  const items = hoy.slice().reverse();
+  if (!items.length) { el.innerHTML = '<div class="empty-state">Sin fardos enfardados hoy</div>'; return; }
+  el.innerHTML = items.map(r => {
+    const cat = categoriaFardo(r);
+    return `<div class="history-item fardo-${cat}">
+      <div class="history-info">
+        <span class="history-time">${fmtHora(r.timestamp)} · ${formatTon(r.peso_kg)} ton</span>
+        <span class="history-fardo-line">
+          <span style="color:${cat==='rechazo'?'var(--red)':cat==='resimple'?'var(--green)':'var(--orange)'};font-weight:700;">${r.cliente}</span>
+          · ${r.material}
+        </span>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ═══════════════════════════════════════════════════
+//  TAB HISTÓRICO
+// ═══════════════════════════════════════════════════
+function renderHistorico() {
+  renderResumenSemana();
+  renderResumenMes();
+  renderHistChart("paladas");
+  renderHistChart("fardos");
+}
+
+// Suma un conjunto de días (Date locales a medianoche) con la regla común.
+// Cada indicador cuenta sus propios días: paladas y cartón solo lun-vie;
+// enfardado además los sábados con Resimple.
+function acumularDias(fechas) {
+  const r = { pal: 0, nPal: 0, kg: 0, nEnf: 0, car: 0, nCar: 0, arrConData: 0, arrATiempo: 0 };
+  fechas.forEach(d => {
+    const k = fKey(d);
+    if (cuentaDia(d, "paladas")) { r.pal += paladasPorDia[k] || 0; r.nPal++; }
+    if (cuentaDia(d, "fardos"))  { r.kg  += (fardosPorDia[k] || {}).resimple || 0; r.nEnf++; }
+    if (cuentaDia(d, "carton"))  { r.car += (cartonPorDia[k] || {}).kg || 0; r.nCar++; }
+    // Arranque: días lun-vie con paladas, ¿la primera fue a tiempo?
+    const prim = esLaboral(d) ? primeraPaladaPorDia[k] : null;
+    if (prim) {
+      r.arrConData++;
+      if (prim.getHours() * 60 + prim.getMinutes() <= arranqueLimiteMin) r.arrATiempo++;
+    }
+  });
+  return r;
+}
+
+// Escribe las cuatro tarjetas de un bloque (prefijo "hSem" o "hMes").
+function pintarResumen(pref, r) {
+  const metaPalP = r.nPal * metaPaladas;
+  const metaKgP  = r.nEnf * metaKgResimple;
+
+  document.getElementById(pref + "PalTotal").textContent    = formatN(r.pal);
+  document.getElementById(pref + "PalTotalMeta").textContent = r.nPal
+    ? `${pc(r.pal, metaPalP)}% · ${formatN(r.pal)}/${formatN(metaPalP)} · ${txtDias(r.nPal)}`
+    : "Sin días trabajados";
+  document.getElementById(pref + "KgTotal").textContent     = formatTon(r.kg);
+  document.getElementById(pref + "KgTotalMeta").textContent  = r.nEnf
+    ? `${pc(r.kg, metaKgP)}% · ${formatTon(r.kg)}/${Math.round(metaKgP/1000)} · ${txtDias(r.nEnf)}`
+    : "Sin días trabajados";
+
+  // Arranque a tiempo: % de días con paladas cuya 1ª palada ≤ límite config
+  document.getElementById(pref + "Arr").textContent = r.arrConData ? `${pc(r.arrATiempo, r.arrConData)}%` : "—";
+  document.getElementById(pref + "ArrMeta").textContent = r.arrConData ? `${r.arrATiempo}/${r.arrConData} días ≤ ${fmtMinDia(arranqueLimiteMin)}` : "Sin paladas";
+
+  // Cartón: total ton (meta proporcional a sus días, si está configurada)
+  renderCartonCard(pref + "Carton", pref + "CartonMeta", r.car, r.nCar);
+}
+
+function renderResumenSemana() {
+  const hoy = hoyChile(), lunes = getLunes(hoy);
+  const fechas = [];
+  for (let i = 0; i < 6; i++) { // lun..sáb
+    const d = new Date(lunes); d.setDate(d.getDate() + i);
+    if (d > hoy) break;
+    fechas.push(d);
+  }
+  pintarResumen("hSem", acumularDias(fechas));
+}
+
+function renderResumenMes() {
+  const hoy = hoyChile();
+  document.getElementById("hMesTitulo").textContent = MESES_ES[hoy.getMonth()];
+  const fechas = [];
+  for (let d = 1; d <= hoy.getDate(); d++) fechas.push(new Date(hoy.getFullYear(), hoy.getMonth(), d));
+  pintarResumen("hMes", acumularDias(fechas));
+}
+
+// Llena una card de cartón del histórico. Si hay meta_diaria configurada,
+// muestra % y meta proporcional; si no, solo el total en toneladas.
+function renderCartonCard(idValor, idMeta, kgTotal, nDias) {
+  document.getElementById(idValor).textContent = formatTon(kgTotal);
+  const metaEl = document.getElementById(idMeta);
+  if (metaCarton > 0 && nDias === 0) {
+    metaEl.textContent = "Sin días trabajados";
+  } else if (metaCarton > 0) {
+    const metaP = metaCarton * nDias;
+    metaEl.textContent = `${pc(kgTotal, metaP)}% · ${formatTon(kgTotal)}/${Math.round(metaP/1000)} t`;
+  } else {
+    metaEl.textContent = `${formatTon(kgTotal)} t · sin meta`;
+  }
+}
+
+// ─── Builders de barras ───
+function valorDia(fecha, dominio) {
+  const k = fKey(fecha);
+  if (dominio === "paladas") return paladasPorDia[k] || 0;
+  return fardosPorDia[k]
+    ? { ...fardosPorDia[k] }
+    : { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
+}
+function totalValor(v, dominio) {
+  return dominio === "paladas" ? v : (v.resimple + v.otros + v.rechazo);
+}
+
+// Suma un período para un gráfico con la regla común: solo los días que
+// cuentan para ese dominio aportan valor y meta (metaDia × días).
+function acumularPeriodo(fechas, dominio, metaDia) {
+  let acum = dominio === "paladas" ? 0 : { resimple: 0, otros: 0, rechazo: 0, nResimple: 0, nOtros: 0, nRechazo: 0 };
+  let nDias = 0;
+  fechas.forEach(d => {
+    if (!cuentaDia(d, dominio)) return;
+    nDias++;
+    const v = valorDia(d, dominio);
+    if (dominio === "paladas") acum += v;
+    else {
+      acum.resimple += v.resimple; acum.otros += v.otros; acum.rechazo += v.rechazo;
+      acum.nResimple += (v.nResimple||0); acum.nOtros += (v.nOtros||0); acum.nRechazo += (v.nRechazo||0);
+    }
+  });
+  return { value: acum, nDias, meta: metaDia * nDias };
+}
+
+// Días que faltan del período en curso, para la meta completa: lun-vie desde
+// hoy (inclusive) que aún no cuentan como trabajados. El sábado no se planifica:
+// entra a la meta solo cuando ya se trabajó con Resimple.
+function diasPlanificados(hoy, hasta, dominio) {
+  let n = 0;
+  for (let d = new Date(hoy); d <= hasta; d.setDate(d.getDate() + 1)) {
+    if (esLaboral(d) && !cuentaDia(d, dominio)) n++;
+  }
+  return n;
+}
+
+// Día visible en los gráficos por día: lun-vie siempre; el sábado solo en
+// enfardado y solo si hubo Resimple.
+function diaVisible(d, dominio) {
+  return esLaboral(d) || (dominio === "fardos" && cuentaDia(d, "fardos"));
+}
+
+function buildBars(dominio) {
+  const hoy = hoyChile(), lunes = getLunes(hoy);
+  const metaDia = dominio === "paladas" ? metaPaladas : metaKgResimple;
+
+  if (pillActual === "semana") {
+    const bars = [];
+    for (let i = 0; i < 6; i++) { // lun..sáb
+      const d = new Date(lunes); d.setDate(d.getDate() + i);
+      if (d > hoy) break;
+      if (!diaVisible(d, dominio)) continue;
+      // [5] sin distinguir "hoy" con naranja
+      bars.push({ label: DIAS_CORTO[d.getDay()], value: valorDia(d, dominio), meta: metaDia });
+    }
+    return bars;
+  }
+  if (pillActual === "14dias") {
+    const bars = []; let count = 0;
+    for (let i = 0; count < 14 && i < 30; i++) {
+      const d = new Date(hoy); d.setDate(d.getDate() - i);
+      if (!diaVisible(d, dominio)) continue;
+      bars.push({ label: `${pad(d.getDate())}/${pad(d.getMonth()+1)}`, value: valorDia(d, dominio), meta: metaDia });
+      count++;
+    }
+    return bars.reverse();
+  }
+  if (pillActual === "semanal") {
+    const bars = [];
+    for (let w = 0; w < 8; w++) {
+      const lun = new Date(lunes); lun.setDate(lun.getDate() - w*7);
+      const fechas = [];
+      for (let i = 0; i < 6; i++) { // lun..sáb
+        const d = new Date(lun); d.setDate(d.getDate() + i);
+        if (d > hoy) break;
+        fechas.push(d);
+      }
+      const p = acumularPeriodo(fechas, dominio, metaDia);
+      if (p.nDias === 0 && w > 0) continue;
+      const bar = { label: `S${pad(lun.getDate())}/${pad(lun.getMonth()+1)}`, value: p.value, meta: p.meta, nDias: p.nDias };
+      if (w === 0) { // semana en curso: meta de la semana completa
+        const vie = new Date(lun); vie.setDate(vie.getDate() + 4);
+        bar.nComp = p.nDias + diasPlanificados(hoy, vie, dominio);
+        bar.metaComp = metaDia * bar.nComp;
+        bar.periodo = "semana";
+      }
+      bars.push(bar);
+    }
+    return bars.reverse();
+  }
+  if (pillActual === "mensual") {
+    const bars = [];
+    for (let m = 0; m <= hoy.getMonth(); m++) {
+      const ulD = m === hoy.getMonth() ? hoy.getDate() : new Date(hoy.getFullYear(), m+1, 0).getDate();
+      const fechas = [];
+      for (let d = 1; d <= ulD; d++) fechas.push(new Date(hoy.getFullYear(), m, d));
+      const p = acumularPeriodo(fechas, dominio, metaDia);
+      const enCurso = m === hoy.getMonth();
+      if (p.nDias === 0 && !enCurso) continue;
+      const bar = { label: MESES_ES[m].slice(0,3), value: p.value, meta: p.meta, nDias: p.nDias };
+      if (enCurso) { // mes en curso: meta del mes completo
+        const finMes = new Date(hoy.getFullYear(), m + 1, 0);
+        bar.nComp = p.nDias + diasPlanificados(hoy, finMes, dominio);
+        bar.metaComp = metaDia * bar.nComp;
+        bar.periodo = "mes";
+      }
+      bars.push(bar);
+    }
+    return bars;
+  }
+  return [];
+}
+
+function renderHistChart(dominio) {
+  const wId = dominio === "paladas" ? "histChartPaladas" : "histChartFardos";
+  const w   = document.getElementById(wId);
+  const bars = buildBars(dominio);
+
+  if (!bars.length) {
+    w.innerHTML = '<div class="chart-baseline"></div><div class="empty-state" style="width:100%;padding-bottom:20px;">Sin datos</div>';
+    return;
+  }
+
+  // Sem. actual y 14 días: meta diaria, una sola línea para todo el gráfico.
+  // Semanal y Mensual: la meta depende de los días trabajados de cada período,
+  // así que no hay línea; la meta se ve al tocar la barra (ventanita).
+  const metaUnif   = (pillActual === "semana" || pillActual === "14dias") ? bars[0].meta : null;
+  const metaPorBar = pillActual === "semanal" || pillActual === "mensual";
+  const totales = bars.map(b => totalValor(b.value, dominio));
+  const scale   = Math.max(...totales, metaUnif || 0, 1) * 1.1;
+  const dataMeta = b => !metaPorBar ? "" :
+    `data-meta="${b.meta}" data-ndias="${b.nDias || 0}"` +
+    (b.periodo ? ` data-metacomp="${b.metaComp}" data-ncomp="${b.nComp}" data-periodo="${b.periodo}"` : "");
+
+  let html = '<div class="chart-baseline"></div>';
+  if (metaUnif != null) {
+    const lbl = dominio === "paladas" ? formatN(metaUnif) : `${Math.round(metaUnif/1000)}`;
+    html += `<div class="meta-line" id="ml_${dominio}"><span class="meta-line-label">${lbl}</span></div>`;
+  }
+
+  if (dominio === "paladas") {
+    html += bars.map(b => {
+      const v = b.value, h = (v/scale)*100;
+      // [5] verde si sobre meta, gris si bajo (sin naranja)
+      const cls = v >= b.meta ? "over" : "under";
+      return `<div class="bar-col" data-tipo="paladas" data-hora="${b.label}" data-val="${v}" ${dataMeta(b)}
+          ontouchstart="showTooltip(event,this)" onclick="showTooltip(event,this)">
+        <div class="bar-count">${v > 0 ? v : ''}</div>
+        <div class="bar ${cls}" style="height:${Math.max(h, v>0?3:0)}%"></div>
+        <div class="bar-label">${b.label}</div>
+      </div>`;
+    }).join("");
+  } else {
+    html += bars.map(b => {
+      const tot = totalValor(b.value, dominio);
+      const barH = Math.max((tot/scale)*100, tot>0?3:0);
+      const seg = (kg) => tot > 0 ? (kg/tot)*100 : 0;
+      const nRes = b.value.nResimple || 0, nOts = b.value.nOtros || 0, nRec = b.value.nRechazo || 0;
+      return `<div class="stacked-col"
+          data-hora="${b.label}" data-res="${b.value.resimple}" data-otros="${b.value.otros}" data-rec="${b.value.rechazo}"
+          data-nres="${nRes}" data-notros="${nOts}" data-nrec="${nRec}" ${dataMeta(b)}
+          ontouchstart="showTooltip(event,this)" onclick="showTooltip(event,this)">
+        <div class="stacked-total">${tot > 0 ? formatTon(tot) : ''}</div>
+        <div class="stacked-bar" style="height:${barH}%">
+          <div class="stacked-seg resimple" style="height:${seg(b.value.resimple)}%"></div>
+          <div class="stacked-seg otros"    style="height:${seg(b.value.otros)}%"></div>
+          <div class="stacked-seg rechazo"  style="height:${seg(b.value.rechazo)}%"></div>
+        </div>
+        <div class="bar-label">${b.label}</div>
+      </div>`;
+    }).join("");
+  }
+
+  w.innerHTML = html;
+
+  if (metaUnif != null) {
+    requestAnimationFrame(() => {
+      const wrapH = w.clientHeight, usable = wrapH - 20;
+      const lineBottom = 20 + (metaUnif / scale) * usable;
+      const line = document.getElementById(`ml_${dominio}`);
+      if (line) line.style.bottom = lineBottom + "px";
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  TOOLTIP GRÁFICO FARDOS
+// ═══════════════════════════════════════════════════
+let tooltipTimer = null;
+
+function showTooltip(e, el) {
+  e.stopPropagation();
+  const tt = document.getElementById("chartTooltip");
+  const h    = el.dataset.hora;
+  const res  = Number(el.dataset.res);
+  const ots  = Number(el.dataset.otros);
+  const rec  = Number(el.dataset.rec);
+  const nRes = Number(el.dataset.nres);
+  const nOts = Number(el.dataset.notros);
+  const nRec = Number(el.dataset.nrec);
+  const total = res + ots + rec;
+
+  // Formatea ton: sin decimales si es 0, con 2 decimales si tiene valor
+  const fT = (kg) => kg === 0 ? "0 t" : formatTon(kg) + " t";
+  const fF = (n)  => `${n} fardo${n !== 1 ? "s" : ""}`;
+
+  const fila = (cat, label, kg, n) => `
+    <div class="chart-tooltip-row">
+      <div class="chart-tooltip-dot ${cat}"></div>
+      <span>${label}:</span>
+      <strong style="margin-left:auto;padding-left:8px;">${fT(kg)} · ${fF(n)}</strong>
+    </div>`;
+
+  // Si h es un número es hora del día (hoy), si no es label histórico
+  const esHora = !isNaN(Number(h));
+  const titulo = esHora ? `${pad(Number(h))}:00 — ${pad(Number(h)+1)}:00` : h;
+
+  // Fila al pie de la ventanita (separada por una línea fina, salvo sinLinea)
+  const pie = (label, valor, sinLinea) => `<div style="${sinLinea ? '' : 'border-top:1px solid rgba(255,255,255,0.15);margin-top:4px;'}padding-top:4px;font-size:10px;display:flex;justify-content:space-between;">
+      <span>${label}</span><strong style="padding-left:8px;">${valor}</strong></div>`;
+
+  // Semanal y Mensual: meta del período según sus días trabajados.
+  // En toneladas la meta es solo de Resimple.
+  const tieneMeta = el.dataset.meta !== undefined;
+  const meta  = Number(el.dataset.meta) || 0;
+  const nDias = Number(el.dataset.ndias) || 0;
+  const esPal = el.dataset.tipo === "paladas";
+  const filaMeta = () => {
+    if (!tieneMeta) return "";
+    if (nDias === 0 && !el.dataset.periodo) return pie("Meta", "sin días trabajados");
+    const real = esPal ? Number(el.dataset.val) : res;
+    const fM = m => esPal ? formatN(m) : `${Math.round(m/1000)} t`;
+    const base = esPal ? "Meta" : "Meta Resimple";
+    const periodo = el.dataset.periodo; // solo en el período en curso
+    if (!periodo) return pie(base, `${fM(meta)} · ${txtDias(nDias)} · ${pc(real, meta)}%`);
+    const metaComp = Number(el.dataset.metacomp) || 0;
+    const nComp    = Number(el.dataset.ncomp) || 0;
+    const aFecha = nDias === 0 ? "sin días trabajados" : `${fM(meta)} · ${txtDias(nDias)} · ${pc(real, meta)}%`;
+    return pie(`${base} a la fecha`, aFecha) +
+           pie(periodo === "semana" ? `${base} semana completa` : `${base} mes completo`,
+               `${fM(metaComp)} · ${txtDias(nComp)}`, true);
+  };
+
+  if (esPal) {
+    tt.innerHTML = `
+      <div class="chart-tooltip-title">${titulo}</div>
+      <div class="chart-tooltip-row"><span>Paladas:</span>
+        <strong style="margin-left:auto;padding-left:8px;">${formatN(Number(el.dataset.val))}</strong></div>
+      ${filaMeta()}
+    `;
+  } else {
+    tt.innerHTML = `
+      <div class="chart-tooltip-title">${titulo}</div>
+      ${fila("resimple", "Resimple", res, nRes)}
+      ${fila("otros",    "Otros",    ots, nOts)}
+      ${fila("rechazo",  "Rechazo",  rec, nRec)}
+      ${total > 0 ? pie("Total", `${fT(total)} · ${fF(nRes + nOts + nRec)}`) : ''}
+      ${filaMeta()}
+    `;
+  }
+
+  // Posicionar cerca del toque pero dentro de la pantalla
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const margin = 8;
+  tt.classList.add("visible");
+  requestAnimationFrame(() => {
+    const tw = tt.offsetWidth, th = tt.offsetHeight;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = clientX - tw / 2;
+    let top  = clientY - th - 12;
+    if (left < margin) left = margin;
+    if (left + tw > vw - margin) left = vw - margin - tw;
+    if (top < margin) top = clientY + 20;
+    tt.style.left = left + "px";
+    tt.style.top  = top  + "px";
+  });
+
+  // Auto-ocultar tras 3 segundos
+  clearTimeout(tooltipTimer);
+  tooltipTimer = setTimeout(hideTooltip, 3000);
+}
+
+function hideTooltip() {
+  document.getElementById("chartTooltip").classList.remove("visible");
+}
+
+document.addEventListener("touchstart", hideTooltip);
+document.addEventListener("click", hideTooltip);
+
+// ═══════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════
+function setStatus(msg, ok) {
+  const el = document.getElementById("statusBar");
+  el.textContent = msg; el.className = "status-bar" + (msg && !ok ? " error" : "");
+  if (ok) {
+    const now = new Date();
+    document.getElementById("statusTime").textContent = `Actualizado ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+}
+async function refrescar() {
+  const btn = document.getElementById("btnRefresh");
+  btn.classList.add("spinning");
+  await cargarDatos();
+  btn.classList.remove("spinning");
+}
+</script>
+</body>
+</html>
