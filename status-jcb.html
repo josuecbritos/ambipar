@@ -124,42 +124,42 @@ const hoy = () => new Date().toISOString().slice(0,10);
    ok:    valida que el JSON tenga la forma esperada          */
 const TOOLS = [
   { id:"dashboard", nombre:"Dashboard", archivo:"dashboard.html",
-    url:"https://script.google.com/macros/s/AKfycbxjvmJR-3qoi8I4s59GvEE4DicI4-UMjdUq_bbXDH9xco_OuGlz2mmVOkgHXkemvxFJ/exec",
+    url:"https://script.google.com/macros/s/AKfycbx43JZ5WSdcltt_irkZ69aIavVqJ2npnzPR4Ohe_-ndM9lhlbVoGHKGhdnuLSemyRHP/exec",
     q:{token:"dashboard2026"}, escribe:false,
     ok:d => d && d.ok === true ? null : (d && d.error ? "el script respondió: "+d.error : "el JSON no trae ok:true") },
 
   { id:"paladas", nombre:"Paladas", archivo:"paladas/index.html",
-    url:"https://script.google.com/macros/s/AKfycbzlhn0m3Bqvq663PRbrjbvDE-64TCQDGE0Z4MtRXgi-tqZZLDouDdCatiZLS22tfn-P/exec",
+    url:"https://script.google.com/macros/s/AKfycbyOSZi17TMk2RvL1AePyJlhqFS9ThGfJWEK7G6D1YspWt98YA_RVDXBaDKqagy41iVB/exec",
     q:{token:"paladas2026"}, escribe:true, ts:"timestamp",
     regs:d => d && d.registros,
     ok:d => d && Array.isArray(d.registros) ? null : "falta la lista de registros" },
 
   { id:"fardos", nombre:"Fardos", archivo:"paladas/fardos.html",
-    url:"https://script.google.com/macros/s/AKfycbyLrCLKt1iW5QtckaToGsoYjK8q5ojzUnAzFi_JRP0nJPIlmBmvTiDUAvQuoFpxW4I/exec",
+    url:"https://script.google.com/macros/s/AKfycbzinQZHzuw-9gq6X8ZEcvuYMOdyT_fwpvZXYK0yd3qPpSjMxFBXJFAloflGasFQL1S3og/exec",
     q:{token:"paladas2026"}, escribe:true, ts:"timestamp",
     regs:d => d && d.registros,
     ok:d => d && Array.isArray(d.registros) ? null : "falta la lista de registros" },
 
   { id:"detenciones", nombre:"Detenciones", archivo:"paladas/detenciones.html",
-    url:"https://script.google.com/macros/s/AKfycbzt1cgYMbnxYipyVXG0qrVL6TpacbdM5DxAJSNG8kPBjkX9mlQYFyZ8MFabQDlrzsM/exec",
+    url:"https://script.google.com/macros/s/AKfycbxyGfYyMMuClg_RqaQjfb0VDmQare-gJalRQcoFUqmOejj3HTaebLZbj-8TNoeF3yFL/exec",
     q:{token:"paladas2026"}, escribe:true, ts:"timestamp",
     regs:d => Array.isArray(d) ? d : null,
     ok:d => Array.isArray(d) ? null : "esperaba una lista de registros" },
 
   { id:"cdr", nombre:"Paladas CDR", archivo:"paladas/paladas-cdr.html",
-    url:"https://script.google.com/macros/s/AKfycbxVwd7gzrhM3Z7Wo4xNjJmfwO20a81hPpPsUGl2VEYQDowWxCacLx-rgCrriT1RK4ZN/exec",
+    url:"https://script.google.com/macros/s/AKfycbyiwqwVVIIAA7X2Zl3fTYHKoxsRKL3ST896_2LGoA_yuDuNeYUzAhYJoJXP5PMlVa-f/exec",
     q:{token:"paladasCDR2026"}, escribe:true, ts:"timestamp",
     regs:d => d && d.registros,
     ok:d => d && d.config && Array.isArray(d.registros) ? null : "falta config o registros" },
 
   { id:"carton", nombre:"Cartón", archivo:"paladas/carton.html",
-    url:"https://script.google.com/macros/s/AKfycbycMUnAFBX-wV4L70q9FYm_zF838eN0KZRstZZP5_pTVHg2NC5jQzLagm5fZEP_GUHk/exec",
+    url:"https://script.google.com/macros/s/AKfycbxDtDqVIuWovTzSd5Qj7qEYU6ee2w-qovJlF13PUMWoCp6j54aZ790NMol1d6zno-Dc4A/exec",
     q:{token:"carton2026"}, escribe:true, ts:"fecha",
     regs:d => d && d.registros,
     ok:d => d && Array.isArray(d.registros) ? null : "falta la lista de registros" },
 
   { id:"jefe", nombre:"Jefe de turno", archivo:"paladas/jefe.html",
-    url:"https://script.google.com/macros/s/AKfycbx7x65j3SEx_mNOyGM3H5UJQjzYFeNeNEpW_IEFsAbCTSedlscJhTfhramPBTYEhKw/exec",
+    url:"https://script.google.com/macros/s/AKfycbzeINx5XBwmffj3GFkdO_mwG9BxoMKpd-XbYsuf1KLsd6lq0oDquiRKU495eK0oXWHDsA/exec",
     q:{token:"paladas2026"}, escribe:false,
     ok:d => d && typeof d === "object" && !d.error ? null : (d && d.error ? "el script respondió: "+d.error : "respuesta inesperada") }
 ];
