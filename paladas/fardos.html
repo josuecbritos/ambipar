@@ -278,6 +278,13 @@
 
   .history-ticket { font-size: 9px; font-weight: 600; color: var(--gray-500); }
 
+  .history-item.dup { background: var(--red-light); border-left-color: var(--red); }
+  .history-item.dup .history-ticket { color: var(--red); font-weight: 700; }
+  .history-dup-tag {
+    font-size: 8px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    padding: 1px 5px; border-radius: 3px; background: var(--red); color: var(--white);
+  }
+
   .btn-delete {
     background: none; border: none; cursor: pointer; color: var(--gray-300);
     padding: 5px; border-radius: 6px; display: flex; align-items: center;
@@ -452,6 +459,8 @@
   .modal-btn:active { opacity: 0.7; }
   .modal-btn-cancel { background: var(--gray-100); color: var(--gray-500); }
   .modal-btn-delete { background: var(--red); color: var(--white); }
+  .modal-btn-confirm { background: var(--orange); color: var(--white); }
+  .modal-title.warn { color: var(--orange); }
 </style>
 </head>
 <body>
@@ -593,6 +602,18 @@
   </div>
 </div>
 
+<!-- AVISO TICKET REPETIDO -->
+<div class="modal-overlay" id="modalDupOverlay">
+  <div class="modal-box">
+    <div class="modal-title warn">Ticket ya registrado</div>
+    <div class="modal-detail" id="modalDupDetail"></div>
+    <div class="modal-buttons">
+      <button class="modal-btn modal-btn-cancel" onclick="cancelarDuplicado()">Cancelar</button>
+      <button class="modal-btn modal-btn-confirm" onclick="confirmarDuplicado()">Registrar igual</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // ══════════════════════════════════════════════════════════
   //  CONFIGURACIÓN — Reemplaza esta URL con tu Apps Script
@@ -700,10 +721,59 @@
     return { cliente, material, peso_kg: Number(peso), ticket };
   }
 
-  async function registrarFardo() {
+  // ── TICKET REPETIDO ───────────────────────────────
+  let pendingDatos = null;
+
+  function normTicket(t) {
+    const s = String(t == null ? "" : t).trim();
+    return /^\d+(\.0+)?$/.test(s) ? String(parseInt(s, 10)) : s;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/[&<>"']/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function formatFechaCorta(ts) {
+    const d = new Date(ts);
+    return String(d.getDate()).padStart(2,"0") + "/" + String(d.getMonth()+1).padStart(2,"0");
+  }
+
+  function registrarFardo() {
     const datos = validarFormulario();
     if (!datos) return;
 
+    const t = normTicket(datos.ticket);
+    const previos = registros.filter(r => normTicket(r.ticket) === t);
+    if (previos.length > 0) {
+      const ult = previos.reduce((a, b) =>
+        new Date(b.timestamp) > new Date(a.timestamp) ? b : a);
+      const cuando = esHoy(ult.timestamp)
+        ? `hoy a las ${formatHora(ult.timestamp)}`
+        : `el ${formatFechaCorta(ult.timestamp)} a las ${formatHora(ult.timestamp)}`;
+      const extra = previos.length > 1 ? `<br>(${previos.length} registros con este ticket)` : "";
+      document.getElementById("modalDupDetail").innerHTML =
+        `El ticket <strong>${escHtml(datos.ticket)}</strong> ya se registró ${cuando}<br>` +
+        `<strong>${escHtml(ult.material)}</strong> · ${formatNum(ult.peso_kg)} kg${extra}`;
+      pendingDatos = datos;
+      document.getElementById("modalDupOverlay").classList.add("active");
+      return;
+    }
+    guardarFardo(datos);
+  }
+
+  function cancelarDuplicado() {
+    pendingDatos = null;
+    document.getElementById("modalDupOverlay").classList.remove("active");
+  }
+
+  function confirmarDuplicado() {
+    const datos = pendingDatos;
+    cancelarDuplicado();
+    if (datos) guardarFardo(datos);
+  }
+
+  async function guardarFardo(datos) {
     const btn = document.getElementById("btnRegistrar");
     btn.disabled = true;
     sessionStorage.setItem("cliente_fardos", datos.cliente);
@@ -834,15 +904,24 @@
       return;
     }
 
+    // Cuenta de cada ticket en todos los registros cargados (no solo hoy)
+    const conteoTicket = {};
+    registros.forEach(r => {
+      const t = normTicket(r.ticket);
+      conteoTicket[t] = (conteoTicket[t] || 0) + 1;
+    });
+
     lista.innerHTML = items.map(r => {
       const esR = r.cliente === CLIENTE_META;
       const tagCls = esR ? "history-cliente-tag" : "history-cliente-tag otros";
+      const esDup = conteoTicket[normTicket(r.ticket)] > 1;
       return `
-      <div class="history-item">
+      <div class="history-item${esDup ? " dup" : ""}">
         <div class="history-info">
           <div class="history-top-row">
             <span class="history-time">${formatHora(r.timestamp)}</span>
             <span class="${tagCls}">${r.cliente}</span>
+            ${esDup ? '<span class="history-dup-tag">Ticket repetido</span>' : ""}
           </div>
           <span class="history-material">${r.material}</span>
         </div>
