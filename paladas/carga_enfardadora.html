@@ -408,8 +408,9 @@
 
 <script>
   // ══════════════════════════════════════════════════
-  const API_URL = "https://script.google.com/macros/s/AKfycbyqah33vTZl2FlV1hmqjz7mWTY2LEdKSY0US2NPRZHHCgbCFPq1Lilri-QM1BHf4JdK/exec";
+  const API_URL = "https://script.google.com/macros/s/AKfycbyc0H5OnsDLr-wDLYiQNExehvyVO5rF6KnW0e8T1-6jb-UjViVf-GzDxMfMDw2yP3jATQ/exec";
   const TOKEN   = "paladas2026";
+  const TZ      = "America/Santiago";   // "hoy" y horarios siempre en hora de Chile
   // ══════════════════════════════════════════════════
 
   let registros = [];
@@ -434,7 +435,7 @@
     // Intentar restaurar estado desde cache
     try {
       const cache = JSON.parse(localStorage.getItem("carga_cache") || "null");
-      if (cache && cache.fecha === new Date().toDateString()) {
+      if (cache && cache.fecha === diaChile(new Date())) {
         registros = cache.registros || [];
         materiales = cache.materiales || [];
         horarioInicio = cache.horarioInicio || horarioInicio;
@@ -459,8 +460,8 @@
   function guardarCache() {
     try {
       localStorage.setItem("carga_cache", JSON.stringify({
-        fecha: new Date().toDateString(),
-        registros, materiales, horarioInicio, horarioFin, almuerzoInicio, almuerzoFin
+        fecha: diaChile(new Date()),
+        registros: registros.filter(r => esHoy(r.inicio)), materiales, horarioInicio, horarioFin, almuerzoInicio, almuerzoFin
       }));
     } catch (e) {}
   }
@@ -474,8 +475,8 @@
   // ── API ───────────────────────────────────────────
   async function cargarDatos() {
     try {
-      const hoy = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-      const res = await fetch(`${API_URL}?token=${TOKEN}&fecha=${hoy}`, { redirect: "follow" });
+      // Trae todos los registros; "hoy" se filtra en el navegador en hora de Chile
+      const res = await fetch(`${API_URL}?token=${TOKEN}`, { redirect: "follow" });
       const data = await res.json();
       registros = data.registros || [];
       materiales = data.materiales || [];
@@ -728,8 +729,22 @@
   }
 
   // ── UI ────────────────────────────────────────────
+  // Partes de fecha/hora de un instante, en hora de Chile
+  const FMT_CHILE = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false
+  });
+  function partesChile(ts) {
+    const d = new Date(ts);
+    if (isNaN(d)) return null;
+    const p = {};
+    FMT_CHILE.formatToParts(d).forEach(x => { p[x.type] = x.value; });
+    return { dia: `${p.year}-${p.month}-${p.day}`, hora: parseInt(p.hour, 10) % 24, min: parseInt(p.minute, 10) };
+  }
+  function diaChile(ts) { const p = partesChile(ts); return p ? p.dia : ""; }
+
   function esHoy(ts) {
-    return ts && new Date(ts).toDateString() === new Date().toDateString();
+    return !!ts && diaChile(ts) === diaChile(new Date());
   }
 
   function formatHora(ts) {
@@ -752,24 +767,23 @@
     return `${h}:${m}`;
   }
 
+  // Horario de config → Date de hoy a esa hora.
+  // Acepta "09:30" / "09:30:00" o el valor en bruto de Sheets (ISO "1899-12-30T...Z"),
+  // que se lee en hora de Chile (mismo criterio que el Dashboard).
   function parseHorario(val) {
     const s = String(val || "").trim();
-    // "09:30" format
-    if (s.includes(":")) {
-      const [h, m] = s.split(":").map(Number);
-      if (!isNaN(h) && !isNaN(m)) {
-        const d = new Date(); d.setHours(h, m, 0, 0); return d;
-      }
+    let h = NaN, m = NaN;
+    if (s.indexOf("T") !== -1) {
+      const p = partesChile(s);
+      if (p) { h = p.hora; m = p.min; }
+    } else {
+      const mt = s.match(/^(\d{1,2}):(\d{2})/);
+      if (mt) { h = parseInt(mt[1], 10); m = parseInt(mt[2], 10); }
     }
-    // Sheets Date string "Sat Dec 30 1899 09:30:00 GMT..."
-    const parsed = new Date(s);
-    if (!isNaN(parsed)) {
-      const d = new Date();
-      d.setHours(parsed.getHours(), parsed.getMinutes(), 0, 0);
-      return d;
-    }
-    // Fallback
-    const d = new Date(); d.setHours(0, 0, 0, 0); return d;
+    const d = new Date();
+    if (isNaN(h) || isNaN(m)) { d.setHours(0, 0, 0, 0); return d; }  // fallback
+    d.setHours(h, m, 0, 0);
+    return d;
   }
 
   function actualizarUI() {
