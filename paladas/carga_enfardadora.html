@@ -333,6 +333,10 @@
   .history-item.nocuenta { border-left-color: var(--gray-300); }
   .history-item.nocuenta .history-duration { color: var(--gray-500); }
   .btn-turno { margin-top: 8px; }
+  .btn-pendiente {
+    width: 100%; margin-top: 8px; padding: 11px; border: none; border-radius: var(--radius-sm); cursor: pointer;
+    background: var(--red-bright); color: var(--white); font-family: 'Montserrat', sans-serif; font-size: 13px; font-weight: 700;
+  }
 
   /* Pantallas bajas: se desplaza la tarjeta y los avisos quedan siempre a la vista */
   @media (max-height: 760px) {
@@ -390,6 +394,7 @@
       </div>
     </div>
     <input id="comentario" class="hidden" type="text" maxlength="200" placeholder="Comentario (obligatorio)" oninput="guardarBorrador()">
+    <button class="btn-pendiente hidden" id="btnPendiente" onclick="guardarPendiente()">Guardar causa</button>
   </div>
 
   <!-- TIMER (solo cargando) -->
@@ -520,6 +525,7 @@
   let guardando = 0;          // envíos en curso
   let version = 0;            // sube con cada cambio local
   let eligiendoOp = false;
+  let cerrando = false;       // se pidió terminar el turno y falta la causa
   let avisoCarga = 0;         // instante del próximo aviso de carga abierta
 
   // ── CONFIG ────────────────────────────────────────
@@ -610,22 +616,26 @@
     if (l && l.clave === claveTurno()) return l.nombre;
     return ultimoOperador(turnoDe(Date.now()));
   }
-  function ultimoOperador(turno) {
-    const r = deHoy().filter(x => x.turno === turno && x.operador)
+  function ultimoOperador(turno, dia) {
+    const d = dia || diaChile(Date.now());
+    const r = registros.filter(x => x.turno === turno && x.operador && diaChile(x.inicio) === d)
       .sort((a, b) => ms(b.inicio) - ms(a.inicio))[0];
     return r ? r.operador : "";
   }
   function faltaOperador() { return cfgLista("operadores").length > 0 && !operadorActual(); }
 
-  function turnoCerrado() { return leerLocal("carga_turno_cerrado") === claveTurno(); }
+  function turnoCerrado() {
+    const c = leerLocal("carga_turno_cerrado");
+    return !!c && c.clave === claveTurno();
+  }
 
   // Espera en curso: desde lo último registrado hoy hasta `hasta`, solo dentro de los turnos
-  function esperaHasta(hasta) {
+  function esperaHasta(hasta, turnoActual) {
     const dia = diaChile(hasta);
     const turnos = turnosDelDia(dia);
     const hoy = registros.filter(r => diaChile(r.inicio) === dia && r.fin);
     const ultimo = hoy.length ? Math.max(...hoy.map(r => ms(r.fin))) : 0;
-    const actual = turnoDe(hasta);
+    const actual = turnoActual || turnoDe(hasta);
     const partes = [];
     turnos.forEach(t => {
       if (!ultimo && t.nombre !== actual) return;   // turno anterior sin ningún registro
@@ -634,6 +644,34 @@
     });
     return { partes, total: partes.reduce((s, p) => s + p.fin - p.ini, 0) / MIN };
   }
+  // Al terminar el turno: la espera se cuenta hasta la hora de fin, no hasta el momento del cierre
+  function esperaCierre() {
+    const ahora = Date.now(), nombre = turnoDe(ahora);
+    const t = turnosDelDia(diaChile(ahora)).find(x => x.nombre === nombre);
+    return esperaHasta(t ? Math.max(ahora, t.fin) : ahora, nombre);
+  }
+
+  // Último día anterior con registros: si su último turno quedó sin carga hasta el final
+  // y nadie lo cerró, devuelve esa espera para pedir la causa. Ignora los registros antiguos (sin tipo).
+  function esperaPendiente() {
+    const dia = diaAnterior();
+    if (!dia) return null;
+    const del = registros.filter(r => r.tipo && diaChile(r.inicio) === dia);
+    const conFin = del.filter(r => r.fin);
+    if (!conFin.length) return null;
+    const ultimo = Math.max(...conFin.map(r => ms(r.fin)));
+    if (del.some(r => !r.fin && ms(r.inicio) >= ultimo)) return null;   // quedó una carga abierta
+    const t = turnosDelDia(dia).filter(x => del.some(r => r.turno === x.nombre)).pop();
+    if (!t) return null;
+    const ini = Math.max(ultimo, t.ini);
+    const e = { dia, partes: [{ turno: t.nombre, ini, fin: t.fin }], total: (t.fin - ini) / MIN };
+    return pideCausa(e) ? e : null;
+  }
+  function diaAnterior() {
+    const hoy = diaChile(Date.now());
+    return registros.filter(r => r.tipo).map(r => diaChile(r.inicio)).filter(d => d < hoy).sort().pop() || "";
+  }
+
   const pideCausa = e => e.total > cfgNum("min_causa");
 
   function crearDetenciones(espera, idCarga) {
@@ -647,7 +685,7 @@
       fin: new Date(p.fin).toISOString(),
       duracion_min: Math.round((p.fin - p.ini) / MIN),
       material: "", tipo: "detencion", turno: p.turno,
-      operador: p.turno === actual ? operadorActual() : ultimoOperador(p.turno),
+      operador: !espera.dia && p.turno === actual ? operadorActual() : ultimoOperador(p.turno, espera.dia),
       causa, comentario, control: "",
       revisar: espera.total > cfgNum("min_revisar") ? "Por revisar" : ""
     }));
@@ -678,7 +716,11 @@
   });
 
   function guardarCache() {
-    guardarLocal("carga_cache_v2", { fecha: diaChile(Date.now()), registros: deHoy(), config });
+    const previo = diaAnterior();
+    guardarLocal("carga_cache_v2", {
+      fecha: diaChile(Date.now()), config,
+      registros: registros.filter(r => esHoy(r.inicio) || (previo && r.tipo && diaChile(r.inicio) === previo))
+    });
   }
 
   // ── API ───────────────────────────────────────────
@@ -744,7 +786,8 @@
     try { material = sessionStorage.getItem("material_carga") || ""; } catch (e) {}
     llenarSelect("material", "— Seleccione material —", cfgLista("materiales"), material);
     llenarSelect("operador", "— Seleccione C2 —", cfgLista("operadores"), operadorActual());
-    const b = leerLocal("carga_borrador") || {};
+    let b = leerLocal("carga_borrador") || {};
+    if (b.dia !== diaChile(Date.now())) b = {};
     llenarSelect("causa", "— Seleccione causa —", cfgLista("causas"), b.causa);
     document.getElementById("comentario").value = b.comentario || "";
     mostrarComentario();
@@ -772,6 +815,7 @@
   }
   function guardarBorrador() {
     guardarLocal("carga_borrador", {
+      dia: diaChile(Date.now()),
       causa: document.getElementById("causa").value,
       comentario: document.getElementById("comentario").value
     });
@@ -795,10 +839,37 @@
     if (espera.total <= cfgNum("min_detencion_larga")) { seguir(); return; }
     abrirModal({
       titulo: "Detención larga",
-      detalle: `Estuvo <strong>${Math.round(espera.total)} min</strong> sin carga.<br>Causa: <strong>${esc(causa)}</strong>` +
+      detalle: `<strong>${Math.floor(espera.total)} min</strong> sin carga.<br>Causa: <strong>${esc(causa)}</strong>` +
         (espera.total > cfgNum("min_revisar") ? "<br>Quedará marcada para revisión del supervisor." : ""),
       confirmar: "Confirmar", volver: "Volver", accion: seguir
     });
+  }
+
+  // ── CAUSA PENDIENTE DEL TURNO ANTERIOR ────────────
+  function guardarPendiente() {
+    if (!puedeRegistrar()) return;
+    const e = esperaPendiente();
+    if (e) validarEspera(e, () => enviarPendiente(e));
+  }
+
+  async function enviarPendiente(e) {
+    if (guardando) return;
+    const detenciones = crearDetenciones(e);
+    // Id fijo por día y turno: si dos equipos responden lo mismo, queda una sola fila
+    detenciones[0].id = `cierre-${e.dia}-${e.partes[0].turno}`;
+    registros.push(...detenciones);
+    refrescar();
+    try {
+      await enviar({ accion: "detencion", detenciones });
+      limpiarCausa();
+      renderEstado();
+      actualizarUI();
+      avisoOk("✓ Causa del turno anterior registrada");
+    } catch (err) {
+      registros = registros.filter(r => r.id !== detenciones[0].id);
+      refrescar();
+      setStatus("Error al guardar la causa: " + err.message, "error");
+    }
   }
 
   // ── INICIAR CARGA ─────────────────────────────────
@@ -812,6 +883,9 @@
 
   function iniciarCarga() {
     if (cargaActiva || !puedeRegistrar()) return;
+    if (esperaPendiente()) { setStatus("Primero guarde la causa del turno anterior", "error"); return; }
+    cerrando = false;
+    renderEstado();
     const material = document.getElementById("material").value;
     if (!material) { setStatus("Seleccione un material", "error"); return; }
     validarEspera(esperaHasta(Date.now()), () => guardarInicio(material));
@@ -871,8 +945,14 @@
   // ── TERMINAR TURNO ────────────────────────────────
   function terminarTurno() {
     if (cargaActiva || !puedeRegistrar()) return;
-    const espera = esperaHasta(Date.now());
-    if (pideCausa(espera)) { validarEspera(espera, guardarCierre); return; }
+    if (esperaPendiente()) { setStatus("Primero guarde la causa del turno anterior", "error"); return; }
+    const espera = esperaCierre();
+    if (pideCausa(espera)) {
+      cerrando = true;   // muestra el selector de causa aunque la espera recién empiece
+      renderEstado();
+      validarEspera(espera, guardarCierre);
+      return;
+    }
     abrirModal({
       titulo: "Terminar turno", detalle: `¿Terminar el turno ${turnoDe(Date.now())}?`,
       confirmar: "Terminar", volver: "Volver", accion: guardarCierre
@@ -881,31 +961,39 @@
 
   async function guardarCierre() {
     if (cargaActiva || guardando) return;
-    const espera = esperaHasta(Date.now());
+    const espera = esperaCierre();
     const clave = claveTurno();
+    let id = "";
     if (pideCausa(espera)) {
-      const detenciones = crearDetenciones(espera);
+      id = crypto.randomUUID();
+      const detenciones = crearDetenciones(espera, id);
       registros.push(...detenciones);
       refrescar();
       try {
         await enviar({ accion: "detencion", detenciones });
         limpiarCausa();
       } catch (err) {
-        const ids = detenciones.map(d => d.id);
-        registros = registros.filter(r => !ids.includes(r.id));
+        quitar(id);
         refrescar();
         setStatus("Error al terminar turno: " + err.message, "error");
         return;
       }
     }
-    guardarLocal("carga_turno_cerrado", clave);
+    cerrando = false;
+    guardarLocal("carga_turno_cerrado", { clave, id });
     guardarLocal("carga_operador", null);
     renderEstado();
     actualizarUI();
     avisoOk("✓ Turno terminado");
   }
 
-  function reabrirTurno() {
+  // Al reabrir se borra la detención del cierre: la espera vuelve a correr
+  async function reabrirTurno() {
+    if (guardando) return;
+    const c = leerLocal("carga_turno_cerrado") || {};
+    if (c.id && registros.some(r => String(r.id).startsWith(c.id + "-d"))) {
+      if (!await borrar(c.id, "✓ Turno reabierto")) return;
+    }
     guardarLocal("carga_turno_cerrado", null);
     renderEstado();
     actualizarUI();
@@ -940,18 +1028,20 @@
   }
 
   async function borrar(id, mensaje) {
-    if (guardando) { setStatus("Guardando, espere un momento", "error"); return; }
+    if (guardando) { setStatus("Guardando, espere un momento", "error"); return false; }
     const antes = registros;
     quitar(id);
     refrescar();
     try {
       await enviar({ accion: "cancelar", id });
       avisoOk(mensaje);
+      return true;
     } catch (err) {
       registros = antes;
       refrescar();
       setStatus("Error al eliminar: " + err.message, "error");
       cargarDatos();   // por si el script alcanzó a guardar
+      return false;
     }
   }
 
@@ -1018,8 +1108,17 @@
     }
 
     // Causa
-    mostrar("causaSection", detenida);
-    document.getElementById("causaLabel").textContent = `Causa de la detención · ${Math.floor(espera.total)} min`;
+    const pend = cargando || !datosReales ? null : esperaPendiente();
+    const cierre = cerrando && !cargando && !cerrado ? esperaCierre() : null;
+    mostrar("causaSection", !!pend || (!cerrado && (detenida || !!cierre)));
+    mostrar("btnPendiente", !!pend);
+    let label = `Causa de la detención · ${Math.floor(espera.total)} min`;
+    if (cierre) label = `Sin carga hasta el fin del turno · ${Math.floor(cierre.total)} min`;
+    if (pend) {
+      const t = pend.partes[0], f = pend.dia.split("-");
+      label = `Turno ${t.turno} del ${f[2]}/${f[1]} · sin carga ${formatHora(t.ini)} a ${formatHora(t.fin)} · ${Math.floor(pend.total)} min`;
+    }
+    document.getElementById("causaLabel").textContent = label;
 
     // Botones
     mostrar("timerSection", cargando);
@@ -1084,7 +1183,9 @@
       .reduce((s, r) => s + Number(r.duracion_min || 0), 0);
     if (!cargaActiva && !turnoCerrado()) {
       const e = esperaHasta(Date.now());
-      if (pideCausa(e) && !noCuentan.includes(document.getElementById("causa").value)) muerto += Math.floor(e.total);   // igual que los minutos que se muestran arriba
+      // Con una causa pendiente, el selector se refiere al turno anterior
+      const causa = esperaPendiente() ? "" : document.getElementById("causa").value;
+      if (pideCausa(e) && !noCuentan.includes(causa)) muerto += Math.floor(e.total);   // igual que los minutos que se muestran arriba
     }
     document.getElementById("sumMuerto").textContent = formatHHMM(muerto);
 
